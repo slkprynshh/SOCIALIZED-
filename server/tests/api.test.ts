@@ -33,7 +33,7 @@ describe('Project X Express API & Security Contracts', () => {
       dpdpConsent: true,
     });
     expect(adultRes.status).toBe(201);
-    expect(adultRes.body.user.ageVerificationStatus).toBe('verified_18_plus');
+    expect(adultRes.body.user.ageVerificationStatus).toBe('pending');
     expect(adultRes.body.token).toBeTruthy();
   });
 

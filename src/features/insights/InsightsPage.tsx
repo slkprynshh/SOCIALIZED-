@@ -66,9 +66,17 @@ export function InsightsPage() {
         </Card>
         <Card className="p-4">
           <div className="text-xs text-[var(--text-muted)]">Avg Watch Completion</div>
-          <div className="mt-1 text-2xl font-semibold">{data.avgWatchCompletionPct}%</div>
+          <div className="mt-1 text-2xl font-semibold">
+            {data.avgWatchCompletionPct === null ? '—' : `${data.avgWatchCompletionPct}%`}
+          </div>
         </Card>
       </div>
+
+      {data.dataStatus === 'insufficient_data' ? (
+        <p className="text-xs text-[var(--text-muted)]">
+          Watch completion and net follower growth require persisted event telemetry and will appear once sufficient real data is collected.
+        </p>
+      ) : null}
 
       <Card className="border-[var(--border-strong)] bg-[var(--bg-subtle)] p-5">
         <div className="flex items-start gap-3">

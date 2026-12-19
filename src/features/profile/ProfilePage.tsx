@@ -6,7 +6,7 @@ import type { PostItem } from '@/contracts';
 import { t } from '@/lib/i18n';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
-import { Button, Card } from '@/components/ui/Primitives';
+import { Button } from '@/components/ui/Primitives';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState } from '@/components/feedback/FeedbackStates';
 import { PostCard } from '@/features/interactions/PostCard';
@@ -141,27 +141,25 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="space-y-5 pt-2">
-      <Card className="p-5 sm:p-6">
-        <ProfileHeader
-          profile={profile}
-          relationship={relationship}
-          postsCount={posts.length}
-          isOwner={isOwner}
-          onEdit={() => {
-            setEditName(profile.displayName);
-            setEditBio(profile.bio);
-            setEditCity(profile.city ?? '');
-            setEditPrivacy(profile.privacy);
-            setEditOpen(true);
-          }}
-          onFollowToggle={handleFollowToggle}
-          onMuteToggle={handleMuteToggle}
-          onBlockToggle={handleBlockToggle}
-          onReport={() => setReportOpen(true)}
-          onShare={handleShareProfile}
-        />
-      </Card>
+    <div className="space-y-5 pt-4">
+      <ProfileHeader
+        profile={profile}
+        relationship={relationship}
+        postsCount={posts.length}
+        isOwner={isOwner}
+        onEdit={() => {
+          setEditName(profile.displayName);
+          setEditBio(profile.bio);
+          setEditCity(profile.city ?? '');
+          setEditPrivacy(profile.privacy);
+          setEditOpen(true);
+        }}
+        onFollowToggle={handleFollowToggle}
+        onMuteToggle={handleMuteToggle}
+        onBlockToggle={handleBlockToggle}
+        onReport={() => setReportOpen(true)}
+        onShare={handleShareProfile}
+      />
 
       {relationship.isBlocked ? (
         <EmptyState

@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import type {
   CommentItem,
   CreatorInsights,
@@ -17,11 +18,19 @@ import {
 } from '../../src/services/mock/mockData';
 import { calculateAgeYears, sanitizeText } from '../../src/lib/format';
 
+export interface ScopedNotification extends NotificationItem {
+  recipientId: string;
+}
+
+export interface ScopedAppeal extends ModerationAppeal {
+  appellantId: string;
+}
+
 export interface ServerStore {
   users: UserProfile[];
   posts: PostItem[];
   comments: Record<string, CommentItem[]>;
-  notifications: NotificationItem[];
+  notifications: ScopedNotification[];
   followingByUser: Record<string, string[]>;
   followRequestsToUser: Record<string, string[]>;
   blockedByUser: Record<string, string[]>;
@@ -38,9 +47,26 @@ export interface ServerStore {
     details: string;
     createdAt: string;
   }>;
-  appeals: ModerationAppeal[];
+  appeals: ScopedAppeal[];
   auditLog: Array<{ id: string; actorId: string | null; action: string; createdAt: string }>;
   tokens: Record<string, string>;
+  passwordHashes: Record<string, string>;
+  rolesByUser: Record<string, 'user' | 'moderator' | 'admin'>;
+  accountStatusByUser: Record<string, 'active' | 'suspended' | 'deleted'>;
+  uploadSessions: Record<
+    string,
+    {
+      ownerId: string;
+      storageKey: string;
+      mimeType: string;
+      sizeBytes: number;
+      status: 'pending' | 'processing' | 'ready';
+      exifStripped: boolean;
+      scanStatus: 'pending' | 'clean' | 'quarantined';
+    }
+  >;
+  recPreferencesByUser: Record<string, { allowInterestSignals: boolean; defaultFeedMode: 'for-you' | 'following'; lastResetAt: string | null }>;
+  recFeedback: Array<{ userId: string; postId: string; type: 'not_interested' | 'hide' | 'more_like_this'; createdAt: string }>;
 }
 
 export function createInitialServerStore(): ServerStore {
@@ -60,7 +86,10 @@ export function createInitialServerStore(): ServerStore {
       viewerState: { ...p.viewerState, liked: false, saved: false, hidden: false },
     })),
     comments: structuredClone(INITIAL_COMMENTS),
-    notifications: structuredClone(INITIAL_NOTIFICATIONS),
+    notifications: structuredClone(INITIAL_NOTIFICATIONS).map((n) => ({
+      ...n,
+      recipientId: 'usr_aarav',
+    })),
     followingByUser: {
       usr_aarav: ['usr_ananya', 'usr_kabir'],
       usr_ananya: ['usr_aarav', 'usr_meera'],
@@ -85,6 +114,24 @@ export function createInitialServerStore(): ServerStore {
       mock_session_kabir: 'usr_kabir',
       mock_session_meera: 'usr_meera',
     },
+    passwordHashes: Object.fromEntries(
+      INITIAL_USERS.map((u) => [u.id, bcrypt.hashSync('password123', 6)]),
+    ),
+    rolesByUser: {
+      usr_aarav: 'user',
+      usr_ananya: 'user',
+      usr_kabir: 'user',
+      usr_meera: 'moderator',
+    },
+    accountStatusByUser: {
+      usr_aarav: 'active',
+      usr_ananya: 'active',
+      usr_kabir: 'active',
+      usr_meera: 'active',
+    },
+    uploadSessions: {},
+    recPreferencesByUser: {},
+    recFeedback: [],
   };
 }
 
@@ -168,10 +215,11 @@ export function createUserFromSignUp(
     username: `member_${id.slice(-5)}`,
     displayName: 'New Member',
     bio: '',
-    avatarUrl: makeAvatarSvg('PX', '#B83A14'),
+    avatarUrl: makeAvatarSvg('SX', '#B39765'),
     city: '',
     privacy: 'public',
-    ageVerificationStatus: 'verified_18_plus',
+    // SEC-005: Self-reported DOB is NOT independent verification; requires approved provider confirmation
+    ageVerificationStatus: 'pending',
     interests: [],
     followersCount: 0,
     followingCount: 0,
@@ -184,7 +232,8 @@ export function createUserFromSignUp(
   const token = `session_${id}_${Math.random().toString(36).slice(2, 8)}`;
   store.users.push(user);
   store.tokens[token] = id;
-  recordAudit(store, id, 'auth.signup_18_verified');
+  store.accountStatusByUser[id] = 'active';
+  recordAudit(store, id, 'auth.signup_age_pending');
   return { token, user };
 }
 
@@ -204,8 +253,10 @@ export function buildCreatorInsights(store: ServerStore, userId: string): Creato
     qualifiedViews,
     genuineInteractions,
     savesCount,
-    avgWatchCompletionPct: 68,
-    followerGrowthNet: 42,
+    // SEC-009: Never return fabricated watch completion or follower growth figures
+    avgWatchCompletionPct: null,
+    followerGrowthNet: null,
+    dataStatus: 'insufficient_data',
     monetizationStatus: 'phase_6_locked',
     monetizationNotice:
       'Monetization & payouts remain locked until Phase 6 legal, tax, fraud, and payment provider approvals.',
@@ -260,7 +311,7 @@ export function createServerPost(
         posterUrl: params.kind === 'motion' ? params.previewUrl : undefined,
         durationSec: params.durationSec,
         variants: [],
-        exifStripped: true,
+        exifStripped: false,
         signedExpiresAt: null,
       },
     ],

@@ -824,8 +824,9 @@ export const mockBackend = {
       qualifiedViews,
       genuineInteractions,
       savesCount,
-      avgWatchCompletionPct: 68,
-      followerGrowthNet: 42,
+      avgWatchCompletionPct: null,
+      followerGrowthNet: null,
+      dataStatus: 'insufficient_data',
       monetizationStatus: 'phase_6_locked',
       monetizationNotice:
         'Monetization & payouts are locked until Phase 6 legal, tax, fraud, and payment provider approvals.',

@@ -8,9 +8,7 @@ import {
   Home,
   PlusSquare,
   Settings,
-  ShieldCheck,
   User,
-  Wifi,
 } from 'lucide-react';
 import { isMockBackend } from '@/config/env';
 import { t, type TranslationKey } from '@/lib/i18n';
@@ -41,8 +39,6 @@ const SECONDARY_NAV: NavItem[] = [
 
 export function AppShell() {
   const language = useAppStore((s) => s.language);
-  const dataSaver = useAppStore((s) => s.dataSaver);
-  const setDataSaver = useAppStore((s) => s.setDataSaver);
   const location = useLocation();
   const isHomeRoute = location.pathname === '/';
   const isMotionRoute = location.pathname.startsWith('/motion');
@@ -189,16 +185,6 @@ export function AppShell() {
               </nav>
             </div>
           </div>
-
-          <div className="hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-xs text-[var(--text-secondary)] lg:block">
-            <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-              <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />
-              <span>Authentic Media</span>
-            </div>
-            <p className="mt-1 leading-relaxed text-[var(--text-muted)]">
-              Natural skin tones & proportions preserved. GPS metadata stripped automatically.
-            </p>
-          </div>
         </aside>
 
         {/* Centered Primary Content */}
@@ -217,59 +203,6 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
-
-        {/* Contextual Desktop Right Panel */}
-        {!isMotionRoute ? (
-          <aside
-            aria-label="Contextual controls and community guardrails"
-            className="hidden w-72 shrink-0 space-y-4 border-l border-[var(--border-subtle)] bg-[var(--bg-secondary)]/50 p-5 xl:block"
-          >
-            <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Wifi className="h-4 w-4 text-[var(--accent-primary)]" />
-                  <span>{t(language, 'dataSaverLabel')}</span>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={dataSaver}
-                  aria-label="Toggle data-saver mode"
-                  onClick={() => setDataSaver(!dataSaver)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                    dataSaver ? 'bg-[var(--accent-fill)]' : 'bg-[var(--border-strong)]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      dataSaver ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                Pauses Motion autoplay and lowers preloading on slower cellular connections.
-              </p>
-            </div>
-
-            <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-xs text-[var(--text-secondary)]">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Feed Transparency
-              </h2>
-              <ul className="mt-2 space-y-1.5 text-[var(--text-muted)]">
-                <li>• Chronological Following always one tap away.</li>
-                <li>• Safety & privacy filters run before ranking.</li>
-                <li>• Zero bias by device cost or appearance.</li>
-              </ul>
-              <NavLink
-                to="/settings"
-                className="mt-3 inline-block font-medium text-[var(--accent-primary)] hover:underline"
-              >
-                Recommendations & DPDP Privacy →
-              </NavLink>
-            </div>
-          </aside>
-        ) : null}
       </div>
 
       {/* Floating Bottom Navigation (Mobile — hidden during immersive Motion playback) */}

@@ -83,8 +83,8 @@ CREATE TABLE IF NOT EXISTS media_assets (
   height INT NOT NULL,
   alt_text VARCHAR(300) NOT NULL DEFAULT '',
   duration_sec INT,
-  exif_stripped BOOLEAN NOT NULL DEFAULT TRUE,
-  scan_status VARCHAR(24) NOT NULL DEFAULT 'clean' CHECK (scan_status IN ('pending', 'clean', 'quarantined')),
+  exif_stripped BOOLEAN NOT NULL DEFAULT FALSE,
+  scan_status VARCHAR(24) NOT NULL DEFAULT 'pending' CHECK (scan_status IN ('pending', 'clean', 'quarantined')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -214,7 +214,10 @@ AS $$
   );
 $$;
 
--- 7. ROW-LEVEL SECURITY (Defence in Depth)
+-- NOTE: Authoritative version-controlled migrations live in:
+--   server/src/database/migrations/001_initial_schema.sql
+--   server/src/database/migrations/002_rls_and_safety_fixes.sql
+-- Apply them via `npx tsx server/src/database/migrate.ts` when DATABASE_URL is configured.
 ALTER TABLE posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE saves ENABLE ROW LEVEL SECURITY;
 

@@ -78,14 +78,16 @@ describe('Project X Core Flows & Guardrails', () => {
 
     expect(await screen.findByText(/Malleswaram, Bengaluru/i)).toBeInTheDocument();
 
+    // Load next cursor page first (avoids racing with like refetch)
+    const loadOlder = await screen.findByRole('button', { name: /load older posts/i });
+    await user.click(loadOlder);
+    expect(
+      await screen.findByText(/Pol houses in old Ahmedabad/i, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+
     // Like post
     const likeButtons = screen.getAllByRole('button', { name: /like post/i });
     await user.click(likeButtons[0]!);
-
-    // Load next cursor page
-    const loadOlder = await screen.findByRole('button', { name: /load older posts/i });
-    await user.click(loadOlder);
-    expect(await screen.findByText(/Pol houses in old Ahmedabad/i)).toBeInTheDocument();
 
     // Switch to Chronological Following via CategoryTabs
     await user.click(screen.getByRole('tab', { name: /^following$/i }));

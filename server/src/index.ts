@@ -1,15 +1,24 @@
+import { assertProductionConfig, serverEnv } from './config/env';
 import { createApp } from './app';
+import { loadDevStoreFile } from './repositories/storePersistence';
+import { logger } from './utils/logger';
 
-const port = Number(process.env.PORT) || 4000;
-const app = createApp();
+// Fail-fast production check: refuses mock auth, in-memory store, or weak secrets in production
+assertProductionConfig();
 
-app.listen(port, () => {
-  console.log(
-    JSON.stringify({
-      level: 'info',
-      msg: 'Project X Express API listening',
-      port,
-      phase6MonetizationLocked: true,
-    }),
-  );
+const persistFilePath =
+  serverEnv.STORE_MODE === 'dev-file' || serverEnv.DEV_STORE_FILE
+    ? serverEnv.DEV_STORE_FILE || '.data/styliq-dev-store.json'
+    : undefined;
+
+const restoredStore = persistFilePath ? loadDevStoreFile(persistFilePath) ?? undefined : undefined;
+const app = createApp(restoredStore, { persistFilePath });
+
+app.listen(serverEnv.PORT, () => {
+  logger.info('STYLIQ Express API listening', {
+    port: serverEnv.PORT,
+    nodeEnv: serverEnv.NODE_ENV,
+    storeMode: persistFilePath ? 'dev-file' : serverEnv.DATABASE_URL ? 'postgres-configured' : 'dev-memory',
+    phase6MonetizationLocked: true,
+  });
 });

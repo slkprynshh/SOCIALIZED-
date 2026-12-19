@@ -160,7 +160,7 @@ export function SettingsPage() {
             <div>
               <div className="text-sm font-medium">{t(language, 'dataSaverLabel')}</div>
               <div className="text-xs text-[var(--text-secondary)]">
-                Disables Motion autoplay and reduces preloading on cellular networks.
+                Pauses Motion autoplay and lowers preloading on slower cellular connections.
               </div>
             </div>
             <input
@@ -195,8 +195,16 @@ export function SettingsPage() {
           <span>Feed & Recommendation Controls</span>
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
-          Project X uses transparent scoring (freshness, originality, relationship, diversity) without LLM manipulation. You can switch to chronological Following anytime or reset your signals.
+          styliq. uses transparent scoring (freshness, originality, relationship, diversity) without LLM manipulation. You can switch to chronological Following anytime or reset your signals.
         </p>
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5 text-xs">
+          <h3 className="font-semibold text-[var(--text-primary)]">Feed Transparency</h3>
+          <ul className="mt-1.5 space-y-1 text-[var(--text-secondary)]">
+            <li>• Chronological Following always one tap away.</li>
+            <li>• Safety & privacy filters run before ranking.</li>
+            <li>• Zero bias by device cost or appearance.</li>
+          </ul>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"

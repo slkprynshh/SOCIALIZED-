@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { z } from 'zod';
 import {
   InterestCategorySchema,
@@ -10,12 +11,22 @@ import {
   type PostItem,
 } from '../../src/contracts/index';
 import { sanitizeText } from '../../src/lib/format';
+import { allowedCorsOrigins, hasR2Credentials, serverEnv } from './config/env';
+import { checkDbHealth } from './database/pool';
+import { requireActiveAccount } from './policies/authorization';
+import { saveDevStoreFile } from './repositories/storePersistence';
+import { OPENAPI_SPEC } from './openapi';
+import { hashPassword, issueAccessToken, revokeAccessToken, verifyPassword } from './services/auth';
+import { createUploadSession, validateUploadMetadata } from './services/storage';
 import {
   attachViewer,
   createSimpleRateLimiter,
+  requestContext,
   requireAuth,
+  requireRole,
+  safeErrorHandler,
   securityHeaders,
-  timingHeader,
+  timingAndLog,
   type AuthenticatedRequest,
 } from './middleware';
 import {
@@ -29,55 +40,128 @@ import {
   type ServerStore,
 } from './store';
 
-export function createApp(customStore?: ServerStore) {
-  const store = customStore ?? createInitialServerStore();
-  const app = express();
+export interface CreateAppOptions {
+  persistFilePath?: string;
+}
 
+export function createApp(customStore?: ServerStore, options: CreateAppOptions = {}) {
+  const store = customStore ?? createInitialServerStore();
+  const persist = () => {
+    if (options.persistFilePath) {
+      saveDevStoreFile(options.persistFilePath, store);
+    }
+  };
+  const app = express();
+  app.set('trust proxy', serverEnv.TRUST_PROXY);
+
+  const authRateLimiter = createSimpleRateLimiter(30, 60_000, 'auth');
+  const uploadRateLimiter = createSimpleRateLimiter(20, 60_000, 'upload');
+  const reportRateLimiter = createSimpleRateLimiter(15, 60_000, 'report');
+  const activeGuard = requireActiveAccount(store);
+
+  app.use(requestContext);
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(securityHeaders);
-  app.use(timingHeader);
-  app.use(cors({ origin: true, credentials: true }));
+  app.use(timingAndLog);
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Strictly restrict CORS to approved origins in ALL environments
+        if (!origin || allowedCorsOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('CORS origin blocked by policy'));
+      },
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id'],
+      credentials: true,
+    }),
+  );
   app.use(express.json({ limit: '1mb' }));
-  app.use(createSimpleRateLimiter(500, 60_000));
+  app.use(createSimpleRateLimiter(500, 60_000, 'general'));
   app.use(attachViewer(store));
+
+  app.get('/api/v1/docs', (_req, res) => {
+    res.json(OPENAPI_SPEC);
+  });
 
   app.get('/api/v1/health', (_req, res) => {
     res.json({
       status: 'ok',
-      service: 'project-x-api',
-      storageMode: 'in-memory-dev',
+      service: 'styliq-api',
+      phase6MonetizationLocked: true,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/v1/ready', async (_req, res) => {
+    const db = await checkDbHealth();
+    res.json({
+      status: db.mode === 'postgres' && !db.connected ? 'degraded' : 'ready',
+      database: db,
+      storage: { mode: hasR2Credentials ? 'r2' : 'local-dev' },
       phase6MonetizationLocked: true,
       timestamp: new Date().toISOString(),
     });
   });
 
   // 1. IDENTITY & ONBOARDING
-  app.post('/api/v1/auth/sign-in', (req, res) => {
-    const parsed = SignInSchema.safeParse(req.body);
+  app.post('/api/v1/auth/sign-in', authRateLimiter, async (req, res) => {
+    const parsed = SignInSchema.strict().safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid credentials' });
       return;
     }
     const idLower = parsed.data.identifier.trim().toLowerCase();
-    const user =
-      store.users.find((u) => u.username.toLowerCase() === idLower) ?? store.users[0]!;
-    const token = `mock_session_${user.id.replace('usr_', '')}`;
-    store.tokens[token] = user.id;
+    const user = store.users.find((u) => u.username.toLowerCase() === idLower);
+    if (!user) {
+      res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password.' });
+      return;
+    }
+    const hash = store.passwordHashes[user.id];
+    if (!hash || !(await verifyPassword(parsed.data.password, hash))) {
+      res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password.' });
+      return;
+    }
+    const accountStatus = store.accountStatusByUser[user.id] ?? 'active';
+    if (accountStatus !== 'active') {
+      res.status(403).json({
+        code: 'ACCOUNT_RESTRICTED',
+        message: 'Your account is currently restricted and cannot sign in.',
+      });
+      return;
+    }
+    const role = store.rolesByUser[user.id] ?? 'user';
+    const token = issueAccessToken(user.id, role);
     recordAudit(store, user.id, 'auth.signin');
     res.json({ token, user });
   });
 
-  app.post('/api/v1/auth/sign-up', (req, res) => {
-    const parsed = SignUpSchema.safeParse(req.body);
+  app.post('/api/v1/auth/sign-up', authRateLimiter, async (req, res) => {
+    const parsed = SignUpSchema.strict().safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid sign-up input' });
       return;
     }
     try {
       const result = createUserFromSignUp(store, parsed.data.dateOfBirth);
-      res.status(201).json(result);
+      store.passwordHashes[result.user.id] = await hashPassword(parsed.data.password);
+      store.rolesByUser[result.user.id] = 'user';
+      const token = issueAccessToken(result.user.id, 'user');
+      res.status(201).json({ token, user: result.user });
     } catch (err) {
       res.status(403).json({ message: err instanceof Error ? err.message : 'Age verification failed' });
     }
+  });
+
+  app.post('/api/v1/auth/logout', requireAuth, (req, res) => {
+    const authHeader = req.header('authorization');
+    if (authHeader?.startsWith('Bearer ')) {
+      revokeAccessToken(authHeader.slice('Bearer '.length).trim());
+    }
+    recordAudit(store, (req as AuthenticatedRequest).viewerId, 'auth.logout');
+    res.status(204).end();
   });
 
   app.get('/api/v1/auth/me', (req, res) => {
@@ -90,9 +174,9 @@ export function createApp(customStore?: ServerStore) {
     res.json(user);
   });
 
-  app.post('/api/v1/profiles/me/onboarding', requireAuth, (req, res) => {
+  app.post('/api/v1/profiles/me/onboarding', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
-    const parsed = OnboardingProfileSchema.safeParse(req.body);
+    const parsed = OnboardingProfileSchema.strict().safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid profile data' });
       return;
@@ -120,6 +204,7 @@ export function createApp(customStore?: ServerStore) {
       onboardingCompleted: true,
     };
     store.users[idx] = updated;
+    persist();
     res.json(updated);
   });
 
@@ -169,20 +254,29 @@ export function createApp(customStore?: ServerStore) {
     });
   });
 
-  app.patch('/api/v1/profiles/me', requireAuth, (req, res) => {
+  app.patch('/api/v1/profiles/me', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const idx = store.users.findIndex((u) => u.id === viewerId);
     if (idx === -1) {
       res.status(404).json({ message: 'Account not found' });
       return;
     }
-    const patch = req.body as Partial<{
-      displayName: string;
-      bio: string;
-      city: string;
-      privacy: 'public' | 'private';
-      interests: z.infer<typeof InterestCategorySchema>[];
-    }>;
+    // SEC-007: .strict() rejects mass-assignment of role, accountStatus, ageVerificationStatus, counters
+    const patchSchema = z
+      .object({
+        displayName: z.string().min(1).max(50).optional(),
+        bio: z.string().max(220).optional(),
+        city: z.string().max(60).optional(),
+        privacy: z.enum(['public', 'private']).optional(),
+        interests: z.array(InterestCategorySchema).max(8).optional(),
+      })
+      .strict();
+    const parsed = patchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid profile update' });
+      return;
+    }
+    const patch = parsed.data;
     const prev = store.users[idx]!;
     const next = {
       ...prev,
@@ -198,15 +292,29 @@ export function createApp(customStore?: ServerStore) {
         ? { ...p, author: { ...p.author, displayName: next.displayName, privacy: next.privacy, city: next.city } }
         : p,
     );
+    persist();
     res.json(next);
   });
 
   // 3. FEEDS (Keyset/Cursor pagination + can_view filtering first)
   app.get('/api/v1/feed', (req, res) => {
+    const querySchema = z.object({
+      mode: z.enum(['for-you', 'following']).optional().default('for-you'),
+      limit: z.coerce.number().int().min(1).max(25).optional().default(4),
+      cursor: z.string().regex(/^\d+$/).optional(),
+    });
+    const parsedQuery = querySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({
+        code: 'INVALID_QUERY',
+        message: 'Invalid feed pagination parameters.',
+      });
+      return;
+    }
     const viewerId = (req as AuthenticatedRequest).viewerId;
-    const mode = req.query.mode === 'following' ? 'following' : 'for-you';
-    const limit = Math.min(25, Math.max(1, Number(req.query.limit) || 4));
-    const offset = Number.parseInt(String(req.query.cursor ?? '0'), 10) || 0;
+    const mode = parsedQuery.data.mode;
+    const limit = parsedQuery.data.limit;
+    const offset = parsedQuery.data.cursor ? Number.parseInt(parsedQuery.data.cursor, 10) : 0;
 
     const following = viewerId ? store.followingByUser[viewerId] ?? [] : [];
     const muted = viewerId ? store.mutedByUser[viewerId] ?? [] : [];
@@ -316,7 +424,72 @@ export function createApp(customStore?: ServerStore) {
   });
 
   // 5. INTERACTIONS & CONTENT CREATION
-  app.post('/api/v1/posts/:postId/like', requireAuth, (req, res) => {
+  // Explicit Idempotent Engagement Routes (PUT = add, DELETE = remove)
+  app.put('/api/v1/posts/:postId/like', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const post = store.posts.find((p) => p.id === req.params.postId);
+    if (!post || !serverCanViewPost(store, viewerId, post)) {
+      res.status(404).json({ message: 'Post not found' });
+      return;
+    }
+    const likes = store.likesByPost[post.id] ?? new Set<string>();
+    if (!likes.has(viewerId)) {
+      likes.add(viewerId);
+      post.counters.likes += 1;
+      store.likesByPost[post.id] = likes;
+      persist();
+    }
+    res.json(hydratePostForViewer(store, viewerId, post));
+  });
+
+  app.delete('/api/v1/posts/:postId/like', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const post = store.posts.find((p) => p.id === req.params.postId);
+    if (!post || !serverCanViewPost(store, viewerId, post)) {
+      res.status(404).json({ message: 'Post not found' });
+      return;
+    }
+    const likes = store.likesByPost[post.id] ?? new Set<string>();
+    if (likes.delete(viewerId)) {
+      post.counters.likes = Math.max(0, post.counters.likes - 1);
+      persist();
+    }
+    res.json(hydratePostForViewer(store, viewerId, post));
+  });
+
+  app.put('/api/v1/posts/:postId/save', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const post = store.posts.find((p) => p.id === req.params.postId);
+    if (!post || !serverCanViewPost(store, viewerId, post)) {
+      res.status(404).json({ message: 'Post not found' });
+      return;
+    }
+    const saves = store.savesByUser[viewerId] ?? new Set<string>();
+    if (!saves.has(post.id)) {
+      saves.add(post.id);
+      post.counters.saves += 1;
+      store.savesByUser[viewerId] = saves;
+      persist();
+    }
+    res.json(hydratePostForViewer(store, viewerId, post));
+  });
+
+  app.delete('/api/v1/posts/:postId/save', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const post = store.posts.find((p) => p.id === req.params.postId);
+    if (!post || !serverCanViewPost(store, viewerId, post)) {
+      res.status(404).json({ message: 'Post not found' });
+      return;
+    }
+    const saves = store.savesByUser[viewerId] ?? new Set<string>();
+    if (saves.delete(post.id)) {
+      post.counters.saves = Math.max(0, post.counters.saves - 1);
+      persist();
+    }
+    res.json(hydratePostForViewer(store, viewerId, post));
+  });
+
+  app.post('/api/v1/posts/:postId/like', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const post = store.posts.find((p) => p.id === req.params.postId);
     if (!post || !serverCanViewPost(store, viewerId, post)) {
@@ -332,10 +505,11 @@ export function createApp(customStore?: ServerStore) {
       post.counters.likes += 1;
     }
     store.likesByPost[post.id] = likes;
+    persist();
     res.json(hydratePostForViewer(store, viewerId, post));
   });
 
-  app.post('/api/v1/posts/:postId/save', requireAuth, (req, res) => {
+  app.post('/api/v1/posts/:postId/save', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const post = store.posts.find((p) => p.id === req.params.postId);
     if (!post || !serverCanViewPost(store, viewerId, post)) {
@@ -351,6 +525,7 @@ export function createApp(customStore?: ServerStore) {
       post.counters.saves += 1;
     }
     store.savesByUser[viewerId] = saves;
+    persist();
     res.json(hydratePostForViewer(store, viewerId, post));
   });
 
@@ -365,7 +540,7 @@ export function createApp(customStore?: ServerStore) {
     res.json(hydratePostForViewer(store, viewerId, post));
   });
 
-  app.post('/api/v1/posts/:postId/hide', requireAuth, (req, res) => {
+  app.post('/api/v1/posts/:postId/hide', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const set = store.hiddenByUser[viewerId] ?? new Set<string>();
     set.add(String(req.params.postId));
@@ -384,7 +559,7 @@ export function createApp(customStore?: ServerStore) {
     res.json(store.comments[postId] ?? []);
   });
 
-  app.post('/api/v1/posts/:postId/comments', requireAuth, (req, res) => {
+  app.post('/api/v1/posts/:postId/comments', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const postId = String(req.params.postId);
     const post = store.posts.find((p) => p.id === postId);
@@ -393,7 +568,13 @@ export function createApp(customStore?: ServerStore) {
       res.status(404).json({ message: 'Post not found' });
       return;
     }
-    const clean = sanitizeText(String(req.body?.body ?? ''));
+    const commentSchema = z.object({ body: z.string().trim().min(1).max(500) }).strict();
+    const parsed = commentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Comment body required' });
+      return;
+    }
+    const clean = sanitizeText(parsed.data.body);
     if (!clean) {
       res.status(400).json({ message: 'Comment body required' });
       return;
@@ -412,51 +593,144 @@ export function createApp(customStore?: ServerStore) {
     };
     store.comments[post.id] = [...(store.comments[post.id] ?? []), comment];
     post.counters.comments += 1;
+    persist();
     res.status(201).json(comment);
   });
 
-  app.post('/api/v1/media/signed-upload', requireAuth, (req, res) => {
-    const filename = String(req.body?.filename ?? 'upload.jpg');
-    const sizeBytes = Number(req.body?.sizeBytes ?? 1_000_000);
+  app.post('/api/v1/media/signed-upload', requireAuth, activeGuard, uploadRateLimiter, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const schema = z
+      .object({
+        filename: z.string().min(1).max(200),
+        mimeType: z.string().optional(),
+        sizeBytes: z.number().finite().positive(),
+      })
+      .strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ code: 'INVALID_MEDIA', message: parsed.error.issues[0]?.message ?? 'Invalid upload payload' });
+      return;
+    }
+    const mimeType =
+      parsed.data.mimeType ??
+      (parsed.data.filename.toLowerCase().endsWith('.mp4') ? 'video/mp4' : 'image/jpeg');
+    const check = validateUploadMetadata(mimeType, parsed.data.sizeBytes);
+    if (!check.ok) {
+      res.status(400).json({ code: 'INVALID_MEDIA', message: check.message });
+      return;
+    }
+    const session = createUploadSession({ ownerId: viewerId, mimeType, sizeBytes: parsed.data.sizeBytes });
+    store.uploadSessions[session.uploadId] = {
+      ownerId: viewerId,
+      storageKey: session.storageKey,
+      mimeType,
+      sizeBytes: parsed.data.sizeBytes,
+      status: 'pending',
+      exifStripped: false,
+      scanStatus: 'pending',
+    };
+    persist();
+    res.json(session);
+  });
+
+  app.post('/api/v1/media/uploads/:id/complete', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const upload = store.uploadSessions[String(req.params.id)];
+    if (!upload || upload.ownerId !== viewerId) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+      return;
+    }
+    // Safe default: stays pending/processing until a verified worker strips EXIF and scans
+    upload.status = 'processing';
+    upload.exifStripped = false;
+    upload.scanStatus = 'pending';
+    recordAudit(store, viewerId, `media.upload_complete:${req.params.id}`);
+    persist();
     res.json({
-      uploadId: `upl_${Date.now()}`,
-      signedUrl: `https://r2-signed.projectx.local/uploads/${encodeURIComponent(filename)}`,
-      storageKey: `media/raw/${Date.now()}_${filename}`,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      maxBytes: Math.max(sizeBytes, 80 * 1024 * 1024),
-      chunkSizeBytes: 512 * 1024,
+      uploadId: req.params.id,
+      status: 'processing',
+      exifStripped: false,
+      scanStatus: 'pending',
     });
   });
 
-  app.post('/api/v1/posts', requireAuth, (req, res) => {
+  app.get('/api/v1/media/:id/status', requireAuth, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const upload = store.uploadSessions[String(req.params.id)];
+    if (!upload || upload.ownerId !== viewerId) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Media asset not found.' });
+      return;
+    }
+    res.json({ uploadId: req.params.id, status: upload.status });
+  });
+
+  app.delete('/api/v1/posts/:postId', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const post = store.posts.find((p) => p.id === req.params.postId);
+    if (!post) {
+      res.status(404).json({ message: 'Post not found' });
+      return;
+    }
+    if (post.author.id !== viewerId) {
+      res.status(403).json({ code: 'FORBIDDEN', message: 'You can only delete your own posts.' });
+      return;
+    }
+    store.posts = store.posts.filter((p) => p.id !== post.id);
+    recordAudit(store, viewerId, `content.delete:${post.id}`);
+    res.status(204).end();
+  });
+
+  app.delete('/api/v1/comments/:commentId', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const commentId = String(req.params.commentId);
+    for (const [postId, list] of Object.entries(store.comments)) {
+      const target = list.find((c) => c.id === commentId);
+      if (!target) continue;
+      if (target.author.id !== viewerId) {
+        res.status(403).json({ code: 'FORBIDDEN', message: 'You can only delete your own comments.' });
+        return;
+      }
+      store.comments[postId] = list.filter((c) => c.id !== commentId);
+      const post = store.posts.find((p) => p.id === postId);
+      if (post) post.counters.comments = Math.max(0, post.counters.comments - 1);
+      res.status(204).end();
+      return;
+    }
+    res.status(404).json({ message: 'Comment not found' });
+  });
+
+  app.post('/api/v1/posts', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const author = store.users.find((u) => u.id === viewerId);
     if (!author) {
       res.status(404).json({ message: 'Account not found' });
       return;
     }
-    const schema = z.object({
-      kind: z.enum(['photo', 'motion']),
-      caption: z.string().min(1).max(1200),
-      locationLabel: z.string().max(80).optional(),
-      category: InterestCategorySchema,
-      visibility: z.enum(['public', 'followers', 'private']),
-      altText: z.string().max(300).default(''),
-      previewUrl: z.string().min(1),
-      aspectRatio: z.number().positive(),
-      durationSec: z.number().positive().optional(),
-    });
+    const schema = z
+      .object({
+        kind: z.enum(['photo', 'motion']),
+        caption: z.string().min(1).max(1200),
+        locationLabel: z.string().max(80).optional(),
+        category: InterestCategorySchema,
+        visibility: z.enum(['public', 'followers', 'private']),
+        altText: z.string().max(300).default(''),
+        previewUrl: z.string().min(1),
+        aspectRatio: z.number().positive(),
+        durationSec: z.number().positive().optional(),
+      })
+      .strict();
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid post payload' });
       return;
     }
     const post = createServerPost(store, author, parsed.data);
+    persist();
     res.status(201).json(hydratePostForViewer(store, viewerId, post));
   });
 
   // 6. SOCIAL GRAPH
-  app.post('/api/v1/graph/follow/:targetId', requireAuth, (req, res) => {
+  app.post('/api/v1/graph/follow/:targetId', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const targetId = String(req.params.targetId);
     const target = store.users.find((u) => u.id === targetId);
@@ -494,7 +768,7 @@ export function createApp(customStore?: ServerStore) {
     });
   });
 
-  app.post('/api/v1/graph/block/:targetId', requireAuth, (req, res) => {
+  app.post('/api/v1/graph/block/:targetId', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const targetId = String(req.params.targetId);
     const blocked = new Set(store.blockedByUser[viewerId] ?? []);
@@ -511,7 +785,7 @@ export function createApp(customStore?: ServerStore) {
     res.json(willBlock);
   });
 
-  app.post('/api/v1/graph/mute/:targetId', requireAuth, (req, res) => {
+  app.post('/api/v1/graph/mute/:targetId', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const targetId = String(req.params.targetId);
     const muted = new Set(store.mutedByUser[viewerId] ?? []);
@@ -532,12 +806,19 @@ export function createApp(customStore?: ServerStore) {
     });
   });
 
-  app.post('/api/v1/graph/follow-requests/:actorId/:decision', requireAuth, (req, res) => {
+  app.post('/api/v1/graph/follow-requests/:actorId/:decision', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const { actorId, decision } = req.params;
-    store.followRequestsToUser[viewerId] = (store.followRequestsToUser[viewerId] ?? []).filter(
-      (id) => id !== actorId,
-    );
+    if (decision !== 'accept' && decision !== 'decline') {
+      res.status(400).json({ code: 'INVALID_DECISION', message: 'Decision must be accept or decline.' });
+      return;
+    }
+    const pendingList = store.followRequestsToUser[viewerId] ?? [];
+    if (!pendingList.includes(String(actorId))) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'No pending follow request from this user.' });
+      return;
+    }
+    store.followRequestsToUser[viewerId] = pendingList.filter((id) => id !== actorId);
     if (decision === 'accept') {
       const actorFollowing = new Set(store.followingByUser[actorId!] ?? []);
       if (!actorFollowing.has(viewerId)) {
@@ -550,7 +831,7 @@ export function createApp(customStore?: ServerStore) {
       }
     }
     store.notifications = store.notifications.map((n) =>
-      n.actor?.id === actorId && n.type === 'follow_request'
+      n.recipientId === viewerId && n.actor?.id === actorId && n.type === 'follow_request'
         ? {
             ...n,
             type: decision === 'accept' ? 'new_follower' : 'safety_update',
@@ -560,27 +841,35 @@ export function createApp(customStore?: ServerStore) {
           }
         : n,
     );
-    res.json(store.notifications);
+    persist();
+    res.json(store.notifications.filter((n) => n.recipientId === viewerId));
   });
 
   // 7. NOTIFICATIONS, SAFETY, RECOMMENDATIONS, COMPLIANCE & ANALYTICS
-  app.get('/api/v1/notifications', requireAuth, (_req, res) => {
-    res.json(store.notifications);
-  });
-
-  app.post('/api/v1/notifications/read-all', requireAuth, (_req, res) => {
-    store.notifications = store.notifications.map((n) => ({ ...n, read: true }));
-    res.json(store.notifications);
-  });
-
-  app.post('/api/v1/safety/reports', requireAuth, (req, res) => {
+  app.get('/api/v1/notifications', requireAuth, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
-    const schema = z.object({
-      targetType: z.enum(['post', 'account']),
-      targetId: z.string().min(1),
-      reason: ReportReasonSchema,
-      details: z.string().max(600).default(''),
-    });
+    res.json(store.notifications.filter((n) => n.recipientId === viewerId));
+  });
+
+  app.post('/api/v1/notifications/read-all', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    store.notifications = store.notifications.map((n) =>
+      n.recipientId === viewerId ? { ...n, read: true } : n,
+    );
+    persist();
+    res.json(store.notifications.filter((n) => n.recipientId === viewerId));
+  });
+
+  app.post('/api/v1/safety/reports', requireAuth, activeGuard, reportRateLimiter, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const schema = z
+      .object({
+        targetType: z.enum(['post', 'account']),
+        targetId: z.string().min(1),
+        reason: ReportReasonSchema,
+        details: z.string().max(600).default(''),
+      })
+      .strict();
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ message: 'Invalid report payload' });
@@ -599,30 +888,116 @@ export function createApp(customStore?: ServerStore) {
     res.status(201).json({ ok: true });
   });
 
-  app.get('/api/v1/safety/appeals', requireAuth, (_req, res) => {
-    res.json(store.appeals);
+  app.get('/api/v1/safety/appeals', requireAuth, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    res.json(store.appeals.filter((a) => a.appellantId === viewerId));
   });
 
-  app.post('/api/v1/safety/appeals', requireAuth, (req, res) => {
+  app.post('/api/v1/safety/appeals', requireAuth, activeGuard, reportRateLimiter, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const schema = z
+      .object({
+        targetType: z.enum(['post', 'account']),
+        targetId: z.string().min(1).max(120),
+        reason: z.string().trim().min(10).max(600),
+      })
+      .strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid appeal payload' });
+      return;
+    }
     const appeal = {
       id: `apl_${Date.now()}`,
-      targetType: (req.body?.targetType === 'account' ? 'account' : 'post') as 'post' | 'account',
-      targetId: String(req.body?.targetId ?? ''),
+      appellantId: viewerId,
+      targetType: parsed.data.targetType,
+      targetId: parsed.data.targetId,
       status: 'submitted' as const,
-      reason: sanitizeText(String(req.body?.reason ?? '')),
+      reason: sanitizeText(parsed.data.reason),
       createdAt: new Date().toISOString(),
     };
     store.appeals.unshift(appeal);
     recordAudit(store, viewerId, `safety.appeal:${appeal.targetId}`);
+    persist();
     res.status(201).json(appeal);
   });
 
-  app.post('/api/v1/recommendations/reset', requireAuth, (req, res) => {
+  app.get('/api/v1/recommendations/preferences', requireAuth, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    res.json(
+      store.recPreferencesByUser[viewerId] ?? {
+        allowInterestSignals: true,
+        defaultFeedMode: 'for-you',
+        lastResetAt: null,
+      },
+    );
+  });
+
+  app.patch('/api/v1/recommendations/preferences', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const schema = z
+      .object({
+        allowInterestSignals: z.boolean().optional(),
+        defaultFeedMode: z.enum(['for-you', 'following']).optional(),
+      })
+      .strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid preferences payload' });
+      return;
+    }
+    const prev = store.recPreferencesByUser[viewerId] ?? {
+      allowInterestSignals: true,
+      defaultFeedMode: 'for-you' as const,
+      lastResetAt: null,
+    };
+    const next = {
+      ...prev,
+      allowInterestSignals: parsed.data.allowInterestSignals ?? prev.allowInterestSignals,
+      defaultFeedMode: parsed.data.defaultFeedMode ?? prev.defaultFeedMode,
+    };
+    store.recPreferencesByUser[viewerId] = next;
+    persist();
+    res.json(next);
+  });
+
+  app.post('/api/v1/recommendations/feedback', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const schema = z
+      .object({
+        postId: z.string().min(1),
+        type: z.enum(['not_interested', 'hide', 'more_like_this']),
+      })
+      .strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: 'Invalid feedback payload' });
+      return;
+    }
+    store.recFeedback.push({
+      userId: viewerId,
+      postId: parsed.data.postId,
+      type: parsed.data.type,
+      createdAt: new Date().toISOString(),
+    });
+    res.status(201).json({ ok: true });
+  });
+
+  app.post('/api/v1/recommendations/reset', requireAuth, activeGuard, (req, res) => {
     const viewerId = (req as AuthenticatedRequest).viewerId!;
     const ts = new Date().toISOString();
+    const prev = store.recPreferencesByUser[viewerId] ?? {
+      allowInterestSignals: true,
+      defaultFeedMode: 'for-you' as const,
+      lastResetAt: null,
+    };
+    store.recPreferencesByUser[viewerId] = { ...prev, lastResetAt: ts };
     recordAudit(store, viewerId, 'recommendations.reset');
     res.json(ts);
+  });
+
+  app.get('/api/v1/admin/moderation/reports', requireRole(['moderator', 'admin']), (_req, res) => {
+    res.json({ items: store.reports, total: store.reports.length });
   });
 
   app.post('/api/v1/compliance/export', requireAuth, (req, res) => {
@@ -670,6 +1045,8 @@ export function createApp(customStore?: ServerStore) {
       message: 'Creator monetization and payouts are locked pending Phase 6 legal, tax, and provider approvals.',
     });
   });
+
+  app.use(safeErrorHandler);
 
   return app;
 }

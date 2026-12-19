@@ -15,9 +15,12 @@ export type ThemePreference = z.infer<typeof ThemePreferenceSchema>;
 
 export const AgeVerificationStatusSchema = z.enum([
   'unverified',
+  'self_declared',
   'pending',
   'verified_18_plus',
   'rejected',
+  'restricted',
+  'expired',
 ]);
 export type AgeVerificationStatus = z.infer<typeof AgeVerificationStatusSchema>;
 
@@ -264,8 +267,9 @@ export const CreatorInsightsSchema = z.object({
   qualifiedViews: z.number().int().nonnegative(),
   genuineInteractions: z.number().int().nonnegative(),
   savesCount: z.number().int().nonnegative(),
-  avgWatchCompletionPct: z.number().min(0).max(100),
-  followerGrowthNet: z.number().int(),
+  avgWatchCompletionPct: z.number().min(0).max(100).nullable(),
+  followerGrowthNet: z.number().int().nullable(),
+  dataStatus: z.enum(['available', 'insufficient_data']).default('insufficient_data'),
   monetizationStatus: z.literal('phase_6_locked'),
   monetizationNotice: z.string(),
 });
