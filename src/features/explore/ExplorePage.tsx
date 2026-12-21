@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Hash, Trash2 } from 'lucide-react';
-import type { InterestCategory } from '@/contracts';
+import type { InterestCategory, PostItem } from '@/contracts';
 import { formatCompactCount } from '@/lib/format';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Avatar } from '@/components/ui/Primitives';
+import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState } from '@/components/feedback/FeedbackStates';
+import { PostCard } from '@/features/interactions/PostCard';
 import { SearchHeader } from './SearchHeader';
 import { ExploreGrid } from './ExploreGrid';
 
@@ -21,6 +23,7 @@ export function ExplorePage() {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<InterestCategory | 'all'>('all');
   const [filter, setFilter] = useState<'all' | 'posts' | 'creators' | 'motion'>('all');
+  const [selectedPost, setSelectedPost] = useState<PostItem | null>(null);
 
   const debouncedQuery = useDebouncedValue(query, 240);
 
@@ -158,7 +161,7 @@ export function ExplorePage() {
 
           {/* Editorial Media Grid */}
           {(exploreQuery.data?.posts.length ?? 0) > 0 ? (
-            <ExploreGrid posts={exploreQuery.data!.posts} />
+            <ExploreGrid posts={exploreQuery.data!.posts} onSelectPost={setSelectedPost} />
           ) : null}
 
           {(exploreQuery.data?.posts.length ?? 0) === 0 &&
@@ -170,6 +173,21 @@ export function ExplorePage() {
           ) : null}
         </div>
       )}
+
+      {/* Selected Explore Post Detail Modal (routes to Post Studio or Feed Controls) */}
+      <Modal
+        open={Boolean(selectedPost)}
+        onClose={() => setSelectedPost(null)}
+        title={selectedPost ? `@${selectedPost.author.username}` : 'Post'}
+      >
+        {selectedPost ? (
+          <PostCard
+            post={selectedPost}
+            onPostUpdated={setSelectedPost}
+            onPostDeleted={() => setSelectedPost(null)}
+          />
+        ) : null}
+      </Modal>
     </div>
   );
 }

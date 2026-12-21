@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { t } from '@/lib/i18n';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/Primitives';
 import { EmptyState, ErrorState, PostSkeleton } from '@/components/feedback/FeedbackStates';
 import { PostCard } from '@/features/interactions/PostCard';
 import { CategoryTabs } from './CategoryTabs';
-import { matchesStyliqPillar } from './pillars';
+import { getPillarLabel, matchesStyliqPillar } from './pillars';
 
 export function HomePage() {
   const activeUserId = useAppStore((s) => s.activeUserId);
@@ -17,6 +18,7 @@ export function HomePage() {
   const setFeedMode = useAppStore((s) => s.setFeedMode);
   const activePillar = useAppStore((s) => s.activePillar);
   const setActivePillar = useAppStore((s) => s.setActivePillar);
+  const setCreateModalOpen = useAppStore((s) => s.setCreateModalOpen);
   const language = useAppStore((s) => s.language);
 
   const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -74,13 +76,13 @@ export function HomePage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const allLoadedPosts = feedQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const filteredPosts =
+  const visiblePosts =
     feedMode === 'following'
       ? allLoadedPosts
-      : allLoadedPosts.filter((p) => matchesStyliqPillar(p.category, activePillar));
+      : allLoadedPosts.filter((p) => matchesStyliqPillar(p.category, activePillar, p.pillar));
 
-  const visiblePosts = filteredPosts.length > 0 ? filteredPosts : allLoadedPosts;
   const hasUnread = (notifQuery.data ?? []).some((n) => !n.read);
+  const activePillarLabel = getPillarLabel(activePillar);
 
   return (
     <div>
@@ -102,12 +104,12 @@ export function HomePage() {
       />
 
       {feedQuery.isLoading ? (
-        <div className="space-y-4 px-2 pt-3 sm:px-0">
+        <div className="space-y-5 px-3 pt-5 sm:px-0">
           <PostSkeleton />
           <PostSkeleton />
         </div>
       ) : feedQuery.isError ? (
-        <div className="px-3 pt-4 sm:px-0">
+        <div className="px-3 pt-5 sm:px-0">
           <ErrorState
             title={t(language, 'feedErrorTitle')}
             message={
@@ -119,36 +121,62 @@ export function HomePage() {
           />
         </div>
       ) : visiblePosts.length === 0 ? (
-        <div className="px-3 pt-4 sm:px-0">
+        <div className="space-y-4 px-3 pt-6 sm:px-0">
           <EmptyState
-            title={t(language, 'feedEmptyTitle')}
-            description={t(language, 'feedEmptyBody')}
+            title={
+              feedMode === 'following'
+                ? t(language, 'feedEmptyTitle')
+                : `No posts in ${activePillarLabel} yet`
+            }
+            description={
+              feedMode === 'following'
+                ? t(language, 'feedEmptyBody')
+                : feedQuery.hasNextPage
+                  ? `Load older posts to check for ${activePillarLabel}, or share the first fresh frame.`
+                  : `Be the first creator to post a photo or Motion in ${activePillarLabel}.`
+            }
             action={
-              <Link to="/explore">
-                <Button variant="secondary">Open Explore</Button>
-              </Link>
+              <div className="flex flex-wrap justify-center gap-2">
+                {feedMode === 'following' ? (
+                  <Link to="/explore">
+                    <Button variant="secondary">Open Explore</Button>
+                  </Link>
+                ) : (
+                  <>
+                    {feedQuery.hasNextPage ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => void feedQuery.fetchNextPage()}
+                        loading={feedQuery.isFetchingNextPage}
+                      >
+                        Load older posts
+                      </Button>
+                    ) : null}
+                    <Button onClick={() => setCreateModalOpen(true)}>
+                      <Plus className="h-4 w-4" />
+                      Post to {activePillarLabel}
+                    </Button>
+                  </>
+                )}
+              </div>
             }
           />
         </div>
       ) : (
-        <div>
+        <div className="space-y-5 px-3 pt-5 sm:px-0">
           {visiblePosts.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}
 
-          <div ref={loadMoreRef} className="py-5 text-center">
+          <div ref={loadMoreRef} className="pb-6 pt-2 text-center">
             {feedQuery.isFetchingNextPage ? (
-              <div className="px-2 sm:px-0">
-                <PostSkeleton />
-              </div>
+              <PostSkeleton />
             ) : feedQuery.hasNextPage ? (
               <Button variant="secondary" size="sm" onClick={() => feedQuery.fetchNextPage()}>
                 Load older posts
               </Button>
             ) : (
-              <p className="text-xs text-[var(--text-muted)]">
-                You are caught up.
-              </p>
+              <p className="text-xs text-[var(--text-muted)]">You are caught up.</p>
             )}
           </div>
         </div>

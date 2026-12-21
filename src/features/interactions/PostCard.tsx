@@ -5,29 +5,36 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  EyeOff,
-  Flag,
   Lock,
+  MapPin,
   MoreHorizontal,
   ShieldAlert,
-  VolumeX,
 } from 'lucide-react';
-import type { PostItem } from '@/contracts';
+import type { PostItem, StyliqPillar } from '@/contracts';
 import { formatRelativeTime } from '@/lib/format';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Avatar, Button } from '@/components/ui/Primitives';
-import { BottomSheet } from '@/components/ui/BottomSheet';
-import { ReportModal } from '@/features/safety/ReportModal';
+import { PostStudioSheet } from '@/features/post-studio/components/PostStudioSheet';
+import { FeedControlsSheet } from '@/features/feed-controls/components/FeedControlsSheet';
+import { CategoryMenuButton } from './CategoryMenuButton';
 import { EngagementToolbar } from './EngagementToolbar';
 import { MediaViewer } from './MediaViewer';
 
 export function PostCard({
   post,
   onMutatePost,
+  onFilterCategory,
+  onCategoryChanged,
+  onPostDeleted,
+  onPostUpdated,
 }: {
   post: PostItem;
   onMutatePost?: () => void;
+  onFilterCategory?: (pillar: StyliqPillar | null) => void;
+  onCategoryChanged?: (nextPillar: StyliqPillar) => void;
+  onPostDeleted?: (postId: string) => void;
+  onPostUpdated?: (post: PostItem) => void;
 }) {
   const activeUserId = useAppStore((s) => s.activeUserId);
   const pushToast = useAppStore((s) => s.pushToast);
@@ -37,10 +44,11 @@ export function PostCard({
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentText, setCommentText] = useState('');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [warningDismissed, setWarningDismissed] = useState(false);
+  const [mediaLoaded, setMediaLoaded] = useState(false);
   const [mediaError, setMediaError] = useState(false);
   const [heartPulse, setHeartPulse] = useState(false);
 
@@ -67,7 +75,7 @@ export function PostCard({
 
   if (!post.viewerState.canView || post.viewerState.unavailableReason) {
     return (
-      <div className="border-b border-[var(--border-subtle)] px-4 py-6 text-sm text-[var(--text-secondary)]">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-sm text-[var(--text-secondary)]">
         <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
           <ShieldAlert className="h-4 w-4 text-[var(--text-muted)]" />
           <span>Post unavailable</span>
@@ -81,6 +89,7 @@ export function PostCard({
 
   const activeMedia = post.media[slideIndex] ?? post.media[0]!;
   const isLongCaption = post.caption.length > 110;
+  const isOwner = activeUserId === post.author.id;
 
   async function handleLike() {
     const nextLiked = !liked;
@@ -145,37 +154,29 @@ export function PostCard({
     }
   }
 
-  async function handleHide() {
-    setMenuOpen(false);
-    await projectXService.hidePost(post.id);
-    pushToast('info', 'Post hidden from your feed');
-    await queryClient.invalidateQueries({ queryKey: ['feed'] });
-  }
-
-  async function handleMuteAuthor() {
-    if (!activeUserId) return;
-    setMenuOpen(false);
-    await projectXService.toggleMute(activeUserId, post.author.id);
-    pushToast('info', `Muted @${post.author.username}`);
-    await queryClient.invalidateQueries({ queryKey: ['feed'] });
+  function changeSlide(nextIndex: number) {
+    if (nextIndex === slideIndex) return;
+    setMediaLoaded(false);
+    setMediaError(false);
+    setSlideIndex(nextIndex);
   }
 
   return (
     <article
       aria-label={`Post by ${post.author.displayName}`}
-      className="border-b border-[var(--border-subtle)] pb-4 pt-2"
+      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-[var(--accent-border-hover)]"
     >
-      {/* Compact Creator Header */}
-      <div className="flex items-center justify-between gap-2 px-3 pb-2.5 sm:px-0">
+      {/* Clean Creator Header */}
+      <div className="mb-3 flex items-center justify-between gap-2">
         <Link
           to={`/u/${post.author.username}`}
           className="flex min-w-0 items-center gap-2.5"
         >
           <Avatar src={post.author.avatarUrl} name={post.author.displayName} size="sm" />
           <div className="min-w-0 leading-tight">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                {post.author.username}
+                @{post.author.username}
               </span>
               {post.visibility !== 'public' ? (
                 <span title="Followers-only or private" aria-label="Followers-only">
@@ -191,105 +192,135 @@ export function PostCard({
               </time>
             </div>
             {post.locationLabel ? (
-              <div className="truncate text-[12px] text-[var(--text-muted)]">
-                {post.locationLabel}
+              <div className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-[var(--text-muted)]">
+                <MapPin aria-hidden="true" className="h-3 w-3 shrink-0" />
+                <span className="truncate">{post.locationLabel}</span>
               </div>
             ) : null}
           </div>
         </Link>
 
-        <button
-          type="button"
-          aria-label="Post options"
-          onClick={() => setMenuOpen(true)}
-          className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-        >
-          <MoreHorizontal className="h-[19px] w-[19px]" />
-        </button>
-      </div>
-
-      {/* Minimal-Margin Immersive Media (12px rounded, natural proportions) */}
-      <div className="px-2 sm:px-0">
-        <div
-          className="relative w-full overflow-hidden rounded-[12px] bg-[var(--bg-secondary)]"
-          style={{ aspectRatio: String(activeMedia.aspectRatio || 0.8) }}
-        >
-          {post.contentWarning && !warningDismissed ? (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--bg-subtle)] p-6 text-center">
-              <AlertTriangle className="h-6 w-6 text-[var(--status-warning)]" />
-              <div>
-                <p className="text-sm font-semibold text-[var(--text-primary)]">Content notice</p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">{post.contentWarning}</p>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => setWarningDismissed(true)}>
-                Reveal media
-              </Button>
-            </div>
-          ) : mediaError ? (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[var(--text-secondary)]">
-              <p>Media could not be loaded.</p>
-              <Button size="sm" variant="secondary" onClick={() => setMediaError(false)}>
-                Retry media
-              </Button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setViewerOpen(true)}
-              aria-label={`Open full view for photo by ${post.author.displayName}`}
-              className="block h-full w-full cursor-zoom-in p-0"
-            >
-              <img
-                src={activeMedia.previewUrl}
-                alt={activeMedia.altText || post.caption}
-                onError={() => setMediaError(true)}
-                className="h-full w-full object-cover"
-                loading="lazy"
-              />
-            </button>
-          )}
-
-          {post.kind === 'motion' ? (
-            <Link
-              to="/motion"
-              className="absolute left-2.5 top-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-medium text-[#F7F4ED]"
-            >
-              Motion · {activeMedia.durationSec ?? 25}s
-            </Link>
-          ) : null}
-
-          {post.media.length > 1 ? (
-            <>
-              <div className="absolute right-2.5 top-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-medium text-white">
-                {slideIndex + 1} / {post.media.length}
-              </div>
-              {slideIndex > 0 ? (
-                <button
-                  type="button"
-                  aria-label="Previous image"
-                  onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}
-                  className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-              ) : null}
-              {slideIndex < post.media.length - 1 ? (
-                <button
-                  type="button"
-                  aria-label="Next image"
-                  onClick={() => setSlideIndex((i) => Math.min(post.media.length - 1, i + 1))}
-                  className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </button>
-              ) : null}
-            </>
-          ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          <CategoryMenuButton
+            post={post}
+            isOwner={isOwner}
+            onFilterCategory={onFilterCategory}
+            onCategoryChanged={onCategoryChanged}
+          />
+          <button
+            type="button"
+            aria-label={isOwner ? 'Open Post studio' : 'Post options'}
+            onClick={() => {
+              if (isOwner) {
+                setStudioOpen(true);
+              } else {
+                setControlsOpen(true);
+              }
+            }}
+            className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <MoreHorizontal className="h-[18px] w-[18px]" />
+          </button>
         </div>
       </div>
 
-      {/* Outlined Engagement Toolbar + Compact Caption */}
-      <div className="space-y-1 px-2 pt-1 sm:px-0">
+      {/* Rounded Media Container with Shimmer Loading & Dark Glass Carousel Controls */}
+      <div
+        className="relative w-full overflow-hidden rounded-xl bg-[var(--shimmer-base)]"
+        style={{ aspectRatio: String(activeMedia.aspectRatio || 0.8) }}
+      >
+        {!mediaLoaded && !mediaError && !(post.contentWarning && !warningDismissed) ? (
+          <div aria-hidden="true" className="shimmer-bg absolute inset-0" />
+        ) : null}
+
+        {post.contentWarning && !warningDismissed ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--bg-subtle)] p-6 text-center">
+            <AlertTriangle className="h-6 w-6 text-[var(--status-warning)]" />
+            <div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">Content notice</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">{post.contentWarning}</p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => setWarningDismissed(true)}>
+              Reveal media
+            </Button>
+          </div>
+        ) : mediaError ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-subtle)] p-6 text-center text-xs text-[var(--text-secondary)]">
+            <p>Media could not be loaded.</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setMediaError(false);
+                setMediaLoaded(false);
+              }}
+            >
+              Retry media
+            </Button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setViewerOpen(true)}
+            aria-label={`Open full view for photo by ${post.author.displayName}`}
+            className="block h-full w-full cursor-zoom-in p-0"
+          >
+            <img
+              src={activeMedia.previewUrl}
+              alt={activeMedia.altText || post.caption}
+              onLoad={() => setMediaLoaded(true)}
+              onError={() => {
+                setMediaError(true);
+                setMediaLoaded(true);
+              }}
+              className={`h-full w-full object-cover transition-opacity duration-300 ${
+                mediaLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+              loading="lazy"
+            />
+          </button>
+        )}
+
+        {post.kind === 'motion' ? (
+          <Link
+            to="/motion"
+            className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md transition hover:bg-black/75"
+          >
+            Motion · {activeMedia.durationSec ?? 25}s
+          </Link>
+        ) : null}
+
+        {post.media.length > 1 ? (
+          <>
+            <div className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-white backdrop-blur-md">
+              {slideIndex + 1}/{post.media.length}
+            </div>
+            {slideIndex > 0 ? (
+              <button
+                type="button"
+                aria-label="Previous image"
+                onClick={() => changeSlide(Math.max(0, slideIndex - 1))}
+                className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            ) : null}
+            {slideIndex < post.media.length - 1 ? (
+              <button
+                type="button"
+                aria-label="Next image"
+                onClick={() => changeSlide(Math.min(post.media.length - 1, slideIndex + 1))}
+                className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      {/* Action Bar + Caption */}
+      <div className="mt-2 space-y-1.5">
         <EngagementToolbar
           liked={liked}
           saved={saved}
@@ -297,13 +328,14 @@ export function PostCard({
           commentsCount={post.counters.comments}
           commentsOpen={commentsOpen}
           heartPulse={heartPulse}
+          hideLikeCount={!isOwner && post.settingsSummary?.showLikeCount === false}
           onLike={handleLike}
           onComment={() => setCommentsOpen((o) => !o)}
           onShare={handleShare}
           onSave={handleSave}
         />
 
-        <p className="px-2 text-[14px] leading-[1.45] text-[var(--text-primary)]">
+        <p className="px-1 text-[14px] leading-[1.55] text-[var(--text-primary)]">
           <span className="mr-1.5 font-semibold">{post.author.username}</span>
           <span className="text-[var(--text-secondary)]">
             {isLongCaption && !captionExpanded
@@ -323,7 +355,7 @@ export function PostCard({
 
         {/* Comments Drawer */}
         {commentsOpen ? (
-          <div className="mx-2 mt-2 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+          <div className="mx-1 mt-2 space-y-3 border-t border-[var(--border-subtle)] pt-3">
             {commentsQuery.isLoading ? (
               <p className="text-xs text-[var(--text-muted)]">Loading comments...</p>
             ) : (commentsQuery.data?.length ?? 0) === 0 ? (
@@ -343,7 +375,11 @@ export function PostCard({
               </ul>
             )}
 
-            {activeUserId ? (
+            {post.settingsSummary?.commentsEnabled === false ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                Comments are turned off for this post.
+              </p>
+            ) : activeUserId ? (
               <form onSubmit={handleAddComment} className="flex gap-2">
                 <input
                   type="text"
@@ -351,7 +387,7 @@ export function PostCard({
                   onChange={(e) => setCommentText(e.target.value)}
                   placeholder="Write a comment..."
                   aria-label="Write a comment"
-                  className="min-h-[40px] flex-1 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-secondary)] px-3 text-xs text-[var(--text-primary)]"
+                  className="min-h-[40px] flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-primary)]"
                 />
                 <Button type="submit" size="sm" disabled={!commentText.trim()}>
                   Post
@@ -371,52 +407,23 @@ export function PostCard({
         onClose={() => setViewerOpen(false)}
       />
 
-      {/* Contextual Action Sheet */}
-      <BottomSheet
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        title={`@${post.author.username}`}
-      >
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={handleHide}
-            className="flex min-h-[46px] w-full items-center gap-3 rounded-[12px] px-3 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-          >
-            <EyeOff className="h-[18px] w-[18px] text-[var(--text-secondary)]" />
-            Hide this post
-          </button>
-          {activeUserId !== post.author.id ? (
-            <button
-              type="button"
-              onClick={handleMuteAuthor}
-              className="flex min-h-[46px] w-full items-center gap-3 rounded-[12px] px-3 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-            >
-              <VolumeX className="h-[18px] w-[18px] text-[var(--text-secondary)]" />
-              Mute @{post.author.username}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              setReportOpen(true);
-            }}
-            className="flex min-h-[46px] w-full items-center gap-3 rounded-[12px] px-3 text-sm font-medium text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
-          >
-            <Flag className="h-[18px] w-[18px]" />
-            Report post
-          </button>
-        </div>
-      </BottomSheet>
-
-      <ReportModal
-        open={reportOpen}
-        onClose={() => setReportOpen(false)}
-        targetType="post"
-        targetId={post.id}
-        targetLabel={`@${post.author.username}'s post`}
-      />
+      {/* Post Studio (Owner-only) vs Feed Controls (Viewer) */}
+      {isOwner ? (
+        <PostStudioSheet
+          open={studioOpen}
+          post={post}
+          onClose={() => setStudioOpen(false)}
+          onPostUpdated={onPostUpdated}
+          onPostDeleted={onPostDeleted}
+        />
+      ) : (
+        <FeedControlsSheet
+          open={controlsOpen}
+          post={post}
+          onClose={() => setControlsOpen(false)}
+          onPostSavedChange={(nextSaved) => setOptimisticSaved(nextSaved)}
+        />
+      )}
     </article>
   );
 }

@@ -35,6 +35,11 @@ function deserialize(raw: SerializedStore): ServerStore {
     hiddenByUser: Object.fromEntries(
       Object.entries(raw.hiddenByUser ?? {}).map(([k, v]) => [k, new Set(v)]),
     ),
+    muteScopeByUser: raw.muteScopeByUser ?? {},
+    savedAudioByUser: raw.savedAudioByUser ?? {},
+    creativeRefsByUser: raw.creativeRefsByUser ?? {},
+    playbackPrefsByUser: raw.playbackPrefsByUser ?? {},
+    postSettingsById: raw.postSettingsById ?? {},
   };
 }
 

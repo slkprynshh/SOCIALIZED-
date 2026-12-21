@@ -23,14 +23,9 @@ export function SearchHeader({
 }) {
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-[24px] font-semibold tracking-tight text-[var(--text-primary)]">
-          Explore
-        </h1>
-        <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
-          Authentic places, everyday life, fashion & grooming across India.
-        </p>
-      </div>
+      <h1 className="text-[24px] font-semibold tracking-tight text-[var(--text-primary)]">
+        Explore
+      </h1>
 
       {/* Minimal Search Input */}
       <form onSubmit={onSubmit} role="search" className="relative">

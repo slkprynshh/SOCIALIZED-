@@ -14,13 +14,15 @@ import {
   VolumeX,
   Wifi,
 } from 'lucide-react';
-import type { PostItem } from '@/contracts';
+import type { PlaybackSpeed, PostItem, VideoQuality } from '@/contracts';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Button } from '@/components/ui/Primitives';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { EmptyState, ErrorState } from '@/components/feedback/FeedbackStates';
 import { ReportModal } from '@/features/safety/ReportModal';
+import { PostStudioSheet } from '@/features/post-studio/components/PostStudioSheet';
+import { MotionControlsSheet } from '@/features/motion-controls/components/MotionControlsSheet';
 import { MotionActionRail } from './MotionActionRail';
 import { CreatorInformation } from './CreatorInformation';
 
@@ -36,14 +38,20 @@ export function MotionPage() {
   const [isPlaying, setIsPlaying] = useState(!dataSaver);
   const [isMuted, setIsMuted] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
+  const [loopEnabled, setLoopEnabled] = useState(true);
+  const [videoQuality, setVideoQuality] = useState<VideoQuality>('auto');
   const [progressSec, setProgressSec] = useState(0);
   const [playbackError, setPlaybackError] = useState(false);
   const [heartPulse, setHeartPulse] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [reportTarget, setReportTarget] = useState<PostItem | null>(null);
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
+  const wasPlayingBeforeStudio = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsInstanceRef = useRef<{ destroy: () => void } | null>(null);
@@ -152,14 +160,28 @@ export function MotionPage() {
     };
   }, [activeClip?.id, activeMedia?.hlsUrl, dataSaver]);
 
+  // Apply playback speed and loop to active HTML5 video element
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackSpeed;
+      videoRef.current.loop = loopEnabled;
+    }
+  }, [playbackSpeed, loopEnabled, activeClip?.id]);
+
   // Lightweight playback clock for poster-backed mock clips
   useEffect(() => {
     if (!activeClip || !isPlaying || activeMedia?.hlsUrl) return;
     const interval = window.setInterval(() => {
-      setProgressSec((prev) => (prev + 1 > totalSec ? 0 : prev + 1));
+      setProgressSec((prev) => {
+        const next = prev + playbackSpeed;
+        if (next > totalSec) {
+          return loopEnabled ? 0 : totalSec;
+        }
+        return next;
+      });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [activeClip, isPlaying, activeMedia?.hlsUrl, totalSec]);
+  }, [activeClip, isPlaying, activeMedia?.hlsUrl, totalSec, playbackSpeed, loopEnabled]);
 
   async function handleLike(post: PostItem) {
     if (!post.viewerState.liked) {
@@ -255,7 +277,7 @@ export function MotionPage() {
             poster={activeMedia.posterUrl ?? activeMedia.previewUrl}
             muted={isMuted}
             playsInline
-            loop
+            loop={loopEnabled}
             className="absolute inset-0 h-full w-full object-cover"
           />
         ) : (
@@ -291,13 +313,23 @@ export function MotionPage() {
             Clip {activeIndex + 1} of {clips.length}
           </span>
 
-          <Link
-            to="/explore"
-            aria-label="Search Motion"
-            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-md transition-transform active:scale-95"
-          >
-            <Search className="h-[18px] w-[18px]" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Playback options"
+              onClick={() => setMoreOpen(true)}
+              className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-md transition-transform active:scale-95"
+            >
+              <Captions className="h-[18px] w-[18px]" />
+            </button>
+            <Link
+              to="/explore"
+              aria-label="Search Motion"
+              className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-md transition-transform active:scale-95"
+            >
+              <Search className="h-[18px] w-[18px]" />
+            </Link>
+          </div>
         </div>
 
         {/* Center Play/Pause Tap Target & Data Saver Gate */}
@@ -358,7 +390,16 @@ export function MotionPage() {
               onComment={() => setCommentsOpen(true)}
               onShare={() => handleShare(activeClip)}
               onSave={() => handleSave(activeClip.id)}
-              onMore={() => setMoreOpen(true)}
+              onMore={() => {
+                wasPlayingBeforeStudio.current = isPlaying;
+                setIsPlaying(false);
+                videoRef.current?.pause();
+                if (activeUserId === activeClip.author.id) {
+                  setStudioOpen(true);
+                } else {
+                  setControlsOpen(true);
+                }
+              }}
             />
           </div>
 
@@ -499,6 +540,60 @@ export function MotionPage() {
           ) : null}
         </div>
       </BottomSheet>
+
+      {activeUserId === activeClip.author.id ? (
+        <PostStudioSheet
+          open={studioOpen}
+          post={activeClip}
+          onClose={() => {
+            setStudioOpen(false);
+            if (wasPlayingBeforeStudio.current && !dataSaver) {
+              setIsPlaying(true);
+              void videoRef.current?.play().catch(() => undefined);
+            }
+          }}
+        />
+      ) : (
+        <MotionControlsSheet
+          open={controlsOpen}
+          clip={activeClip}
+          speed={playbackSpeed}
+          loop={loopEnabled}
+          quality={videoQuality}
+          showCaptions={showCaptions}
+          hasCaptions={Boolean(activeMedia.captionsText)}
+          dataSaver={dataSaver}
+          onChangeSpeed={(s) => {
+            setPlaybackSpeed(s);
+            if (activeUserId) {
+              void projectXService.updatePlaybackPreferences(activeUserId, { speed: s });
+            }
+          }}
+          onToggleLoop={(next) => {
+            setLoopEnabled(next);
+            if (activeUserId) {
+              void projectXService.updatePlaybackPreferences(activeUserId, { loop: next });
+            }
+          }}
+          onChangeQuality={(q) => {
+            setVideoQuality(q);
+            if (q === 'data-saver') setDataSaver(true);
+            if (activeUserId) {
+              void projectXService.updatePlaybackPreferences(activeUserId, { quality: q });
+            }
+          }}
+          onToggleCaptions={setShowCaptions}
+          onToggleDataSaver={setDataSaver}
+          onAdvanceNext={() => goToClip(Math.min(clips.length - 1, activeIndex + 1))}
+          onClose={() => {
+            setControlsOpen(false);
+            if (wasPlayingBeforeStudio.current && !dataSaver) {
+              setIsPlaying(true);
+              void videoRef.current?.play().catch(() => undefined);
+            }
+          }}
+        />
+      )}
 
       {reportTarget ? (
         <ReportModal

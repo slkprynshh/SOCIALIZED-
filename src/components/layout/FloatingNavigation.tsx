@@ -6,6 +6,7 @@ import { CreateButton } from '@/components/ui/CreateButton';
 
 export function FloatingNavigation() {
   const language = useAppStore((s) => s.language);
+  const setCreateModalOpen = useAppStore((s) => s.setCreateModalOpen);
   const location = useLocation();
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -49,7 +50,11 @@ export function FloatingNavigation() {
         </NavLink>
 
         <div className="flex min-h-[52px] flex-col items-center justify-center">
-          <CreateButton to="/create" label={t(language, 'navCreate')} size="lg" />
+          <CreateButton
+            label={t(language, 'navCreate')}
+            size="lg"
+            onClick={() => setCreateModalOpen(true)}
+          />
         </div>
 
         <NavLink to="/motion" className={linkClass}>

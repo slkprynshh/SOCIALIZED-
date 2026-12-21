@@ -1,19 +1,30 @@
 import { isMockBackend } from '@/config/env';
 import type {
+  AudioInfo,
   CommentItem,
+  CoverCrop,
   CreatorInsights,
   InterestCategory,
   ModerationAppeal,
+  MuteScope,
   NotificationItem,
   OnboardingProfileInput,
+  PlaybackPreferences,
   PostItem,
+  PostSettings,
+  PostStudioInsights,
+  PostVisibility,
   ProcessingStatus,
+  RecommendationFeedbackReason,
+  RecommendationPreferences,
   RelationshipState,
   ReportReason,
   SignedUploadSession,
   SignInInput,
   SignUpInput,
+  StyliqPillar,
   UserProfile,
+  UserReportSummary,
 } from '@/contracts';
 import { useAppStore } from '@/stores/appStore';
 import { apiRequest, type RequestOptions } from './api/client';
@@ -241,15 +252,23 @@ export const projectXService = {
   async publishPost(
     params: {
       authorId: string;
-      kind: 'photo' | 'motion';
+      kind: 'photo' | 'motion' | 'carousel';
       caption: string;
       locationLabel?: string;
       category: InterestCategory;
+      pillar?: StyliqPillar;
       visibility: 'public' | 'followers' | 'private';
       altText: string;
       previewUrl: string;
       aspectRatio: number;
       durationSec?: number;
+      mediaItems?: Array<{
+        previewUrl: string;
+        aspectRatio: number;
+        altText?: string;
+        kind?: 'image' | 'video';
+        durationSec?: number;
+      }>;
       onStageChange?: (stage: ProcessingStatus) => void;
     },
     token?: string | null,
@@ -265,16 +284,155 @@ export const projectXService = {
           caption: params.caption,
           locationLabel: params.locationLabel,
           category: params.category,
+          ...(params.pillar ? { pillar: params.pillar } : {}),
           visibility: params.visibility,
           altText: params.altText,
           previewUrl: params.previewUrl,
           aspectRatio: params.aspectRatio,
           durationSec: params.durationSec,
+          ...(params.mediaItems && params.mediaItems.length > 0
+            ? { mediaItems: params.mediaItems }
+            : {}),
         },
       }),
     );
     params.onStageChange?.('published');
     return created;
+  },
+
+  updatePostCategory(
+    viewerId: string,
+    postId: string,
+    pillar: StyliqPillar,
+    category?: InterestCategory,
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.updatePostCategory(viewerId, postId, pillar, category);
+    return apiRequest<PostItem>(
+      `/api/v1/posts/${encodeURIComponent(postId)}`,
+      withAuth(token, {
+        method: 'PATCH',
+        body: category ? { pillar, category } : { pillar },
+      }),
+    );
+  },
+
+  getPostSettings(viewerId: string, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getPostSettings(viewerId, postId);
+    return apiRequest<PostSettings>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/settings`,
+      withAuth(token),
+    );
+  },
+
+  updatePostSettings(
+    viewerId: string,
+    postId: string,
+    patch: Partial<
+      Pick<
+        PostSettings,
+        | 'visibility'
+        | 'commentsEnabled'
+        | 'showLikeCount'
+        | 'showShareCount'
+        | 'reuseEnabled'
+        | 'hideLocation'
+        | 'hideFromDiscovery'
+      >
+    >,
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.updatePostSettings(viewerId, postId, patch);
+    return apiRequest<PostSettings>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/settings`,
+      withAuth(token, { method: 'PATCH', body: patch }),
+    );
+  },
+
+  updatePostDetails(
+    viewerId: string,
+    postId: string,
+    patch: {
+      caption?: string;
+      locationLabel?: string | null;
+      altText?: string;
+      pillar?: StyliqPillar;
+      category?: InterestCategory;
+      visibility?: PostVisibility;
+    },
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.updatePostDetails(viewerId, postId, patch);
+    return apiRequest<PostItem>(
+      `/api/v1/posts/${encodeURIComponent(postId)}`,
+      withAuth(token, { method: 'PATCH', body: patch }),
+    );
+  },
+
+  archivePost(viewerId: string, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.archivePost(viewerId, postId);
+    return apiRequest<PostItem>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/archive`,
+      withAuth(token, { method: 'POST' }),
+    );
+  },
+
+  restorePost(viewerId: string, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.restorePost(viewerId, postId);
+    return apiRequest<PostItem>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/restore`,
+      withAuth(token, { method: 'POST' }),
+    );
+  },
+
+  getArchivedPosts(viewerId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getArchivedPosts(viewerId);
+    return apiRequest<PostItem[]>('/api/v1/posts/archived', withAuth(token));
+  },
+
+  setPostPin(viewerId: string, postId: string, pinned: boolean, token?: string | null) {
+    if (isMockBackend) return mockBackend.setPostPin(viewerId, postId, pinned);
+    return apiRequest<PostItem>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/pin`,
+      withAuth(token, { method: pinned ? 'PUT' : 'DELETE' }),
+    );
+  },
+
+  updatePostCover(
+    viewerId: string,
+    postId: string,
+    patch: { coverMediaId?: string; coverCrop?: CoverCrop },
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.updatePostCover(viewerId, postId, patch);
+    return apiRequest<PostSettings>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/cover`,
+      withAuth(token, { method: 'PATCH', body: patch }),
+    );
+  },
+
+  getPostInsights(viewerId: string, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getPostInsights(viewerId, postId);
+    return apiRequest<PostStudioInsights>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/insights`,
+      withAuth(token),
+    );
+  },
+
+  deletePost(viewerId: string, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.deletePost(viewerId, postId);
+    return apiRequest<void>(
+      `/api/v1/posts/${encodeURIComponent(postId)}`,
+      withAuth(token, { method: 'DELETE' }),
+    );
+  },
+
+  deleteComment(viewerId: string, commentId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.deleteComment(viewerId, commentId);
+    return apiRequest<void>(
+      `/api/v1/comments/${encodeURIComponent(commentId)}`,
+      withAuth(token, { method: 'DELETE' }),
+    );
   },
 
   submitReport(
@@ -285,12 +443,143 @@ export const projectXService = {
     token?: string | null,
   ) {
     if (isMockBackend) return mockBackend.submitReport(targetType, targetId, reason, details);
-    return apiRequest<void>(
-      '/api/v1/safety/reports',
+    return apiRequest<UserReportSummary>(
+      '/api/v1/reports',
       withAuth(token, {
         method: 'POST',
         body: { targetType, targetId, reason, details },
       }),
+    );
+  },
+
+  getMyReports(token?: string | null) {
+    if (isMockBackend) return mockBackend.getMyReports();
+    return apiRequest<UserReportSummary[]>('/api/v1/me/reports', withAuth(token));
+  },
+
+  submitRecommendationFeedback(
+    viewerId: string,
+    postId: string,
+    type: 'not_interested' | 'hide' | 'more_like_this',
+    reason?: RecommendationFeedbackReason,
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.submitRecommendationFeedback(viewerId, postId, type, reason);
+    return apiRequest<{ ok: boolean }>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/recommendation-feedback`,
+      withAuth(token, { method: 'POST', body: reason ? { type, reason } : { type } }),
+    );
+  },
+
+  undoRecommendationFeedback(viewerId: string, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.undoRecommendationFeedback(viewerId, postId);
+    return apiRequest<void>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/recommendation-feedback`,
+      withAuth(token, { method: 'DELETE' }),
+    );
+  },
+
+  getRecommendationReason(viewerId: string | null, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getRecommendationReason(viewerId, postId);
+    return apiRequest<{ code: string; label: string }>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/recommendation-reason`,
+      withAuth(token),
+    );
+  },
+
+  getRecommendationPreferences(viewerId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getRecommendationPreferences(viewerId);
+    return apiRequest<RecommendationPreferences>(
+      '/api/v1/me/recommendation-preferences',
+      withAuth(token),
+    );
+  },
+
+  updateRecommendationPreferences(
+    viewerId: string,
+    patch: Partial<Omit<RecommendationPreferences, 'lastResetAt'>>,
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.updateRecommendationPreferences(viewerId, patch);
+    return apiRequest<RecommendationPreferences>(
+      '/api/v1/me/recommendation-preferences',
+      withAuth(token, { method: 'PATCH', body: patch }),
+    );
+  },
+
+  setMuteWithScope(viewerId: string, targetUserId: string, scope: MuteScope, token?: string | null) {
+    if (isMockBackend) return mockBackend.setMuteWithScope(viewerId, targetUserId, scope);
+    return apiRequest<{ muted: boolean; scope: MuteScope }>(
+      `/api/v1/users/${encodeURIComponent(targetUserId)}/mute`,
+      withAuth(token, { method: 'PUT', body: { scope } }),
+    );
+  },
+
+  unmuteUser(viewerId: string, targetUserId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.unmuteUser(viewerId, targetUserId);
+    return apiRequest<{ muted: boolean }>(
+      `/api/v1/users/${encodeURIComponent(targetUserId)}/mute`,
+      withAuth(token, { method: 'DELETE' }),
+    );
+  },
+
+  setBlocked(viewerId: string, targetUserId: string, blocked: boolean, token?: string | null) {
+    if (isMockBackend) return mockBackend.setBlocked(viewerId, targetUserId, blocked);
+    return apiRequest<{ blocked: boolean }>(
+      `/api/v1/users/${encodeURIComponent(targetUserId)}/block`,
+      withAuth(token, { method: blocked ? 'PUT' : 'DELETE' }),
+    );
+  },
+
+  authorizeDownload(viewerId: string | null, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.authorizeDownload(viewerId, postId);
+    return apiRequest<{ authorized: boolean; mediaUrl: string }>(
+      `/api/v1/posts/${encodeURIComponent(postId)}/download-authorization`,
+      withAuth(token, { method: 'POST' }),
+    );
+  },
+
+  getMotionAudio(viewerId: string | null, postId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getMotionAudio(viewerId, postId);
+    return apiRequest<AudioInfo>(
+      `/api/v1/motion/${encodeURIComponent(postId)}/audio`,
+      withAuth(token),
+    );
+  },
+
+  setSavedAudio(viewerId: string, audioId: string, save: boolean, token?: string | null) {
+    if (isMockBackend) return mockBackend.setSavedAudio(viewerId, audioId, save);
+    return apiRequest<{ audioId: string; saved: boolean }>(
+      `/api/v1/me/saved-audio/${encodeURIComponent(audioId)}`,
+      withAuth(token, { method: save ? 'PUT' : 'DELETE' }),
+    );
+  },
+
+  setCreativeReference(viewerId: string, postId: string, save: boolean, token?: string | null) {
+    if (isMockBackend) return mockBackend.setCreativeReference(viewerId, postId, save);
+    return apiRequest<{ postId: string; saved: boolean }>(
+      `/api/v1/me/creative-references/${encodeURIComponent(postId)}`,
+      withAuth(token, { method: save ? 'PUT' : 'DELETE' }),
+    );
+  },
+
+  getPlaybackPreferences(viewerId: string, token?: string | null) {
+    if (isMockBackend) return mockBackend.getPlaybackPreferences(viewerId);
+    return apiRequest<PlaybackPreferences>(
+      '/api/v1/me/playback-preferences',
+      withAuth(token),
+    );
+  },
+
+  updatePlaybackPreferences(
+    viewerId: string,
+    patch: Partial<PlaybackPreferences>,
+    token?: string | null,
+  ) {
+    if (isMockBackend) return mockBackend.updatePlaybackPreferences(viewerId, patch);
+    return apiRequest<PlaybackPreferences>(
+      '/api/v1/me/playback-preferences',
+      withAuth(token, { method: 'PATCH', body: patch }),
     );
   },
 

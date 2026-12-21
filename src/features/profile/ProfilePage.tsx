@@ -1,30 +1,59 @@
-import { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useMemo, useRef, useState } from 'react';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Film, Grid, Lock } from 'lucide-react';
-import type { PostItem } from '@/contracts';
+import { Bookmark, ChevronDown, Film, Grid, Lock, Plus, X } from 'lucide-react';
+import type { PostItem, StyliqPillar } from '@/contracts';
 import { t } from '@/lib/i18n';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Button } from '@/components/ui/Primitives';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState } from '@/components/feedback/FeedbackStates';
+import { getPillarLabel, getPostPillar } from '@/features/home/pillars';
 import { PostCard } from '@/features/interactions/PostCard';
 import { ReportModal } from '@/features/safety/ReportModal';
 import { ProfileHeader } from './ProfileHeader';
 import { MediaGrid } from './MediaGrid';
+import { PostsFilterSlider } from './PostsFilterSlider';
+
+function parsePillarParam(raw: string | null): StyliqPillar | null {
+  if (raw === 'people' || raw === 'places' || raw === 'life') return raw;
+  return null;
+}
 
 export function ProfilePage() {
   const { username } = useParams<{ username?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const activeUserId = useAppStore((s) => s.activeUserId);
   const language = useAppStore((s) => s.language);
   const pushToast = useAppStore((s) => s.pushToast);
+  const setCreateModalOpen = useAppStore((s) => s.setCreateModalOpen);
   const queryClient = useQueryClient();
 
+  const tabContainerRef = useRef<HTMLDivElement>(null);
+  const postsTriggerRef = useRef<HTMLButtonElement>(null);
+
   const [activeTab, setActiveTab] = useState<'posts' | 'motion' | 'saved'>('posts');
+  const [sliderOpen, setSliderOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState<PostItem | null>(null);
+
+  const activeCategory = parsePillarParam(searchParams.get('category'));
+
+  function setCategoryFilter(next: StyliqPillar | null) {
+    const params = new URLSearchParams(searchParams);
+    if (next) {
+      params.set('category', next);
+    } else {
+      params.delete('category');
+    }
+    setSearchParams(params, { replace: true });
+    if (activeTab === 'saved') {
+      setActiveTab('posts');
+    }
+  }
 
   const currentUserQuery = useQuery({
     queryKey: ['me', activeUserId],
@@ -38,24 +67,38 @@ export function ProfilePage() {
     queryFn: () => projectXService.getProfileByUsername(activeUserId, targetUsername),
   });
 
+  const archivedQuery = useQuery({
+    queryKey: ['archived-posts', activeUserId],
+    queryFn: () => projectXService.getArchivedPosts(activeUserId!),
+    enabled: Boolean(archiveOpen && activeUserId),
+  });
+
   const [editName, setEditName] = useState('');
   const [editBio, setEditBio] = useState('');
   const [editCity, setEditCity] = useState('');
   const [editPrivacy, setEditPrivacy] = useState<'public' | 'private'>('public');
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<StyliqPillar, number> = { people: 0, places: 0, life: 0 };
+    for (const p of profileQuery.data?.posts ?? []) {
+      counts[getPostPillar(p)] += 1;
+    }
+    return counts;
+  }, [profileQuery.data?.posts]);
+
   if (profileQuery.isLoading) {
     return (
-      <div className="space-y-6 animate-pulse py-4">
+      <div className="space-y-6 py-4">
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-6">
-          <div className="h-20 w-20 rounded-full bg-[var(--bg-card)]" />
+          <div className="shimmer-bg h-20 w-20 rounded-full" />
           <div className="space-y-2">
-            <div className="h-5 w-40 rounded bg-[var(--bg-card)]" />
-            <div className="h-3.5 w-28 rounded bg-[var(--bg-card)]" />
+            <div className="shimmer-bg h-5 w-40 rounded-full" />
+            <div className="shimmer-bg h-3.5 w-28 rounded-full" />
           </div>
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="aspect-[4/5] rounded-[12px] bg-[var(--bg-card)]" />
+            <div key={i} className="shimmer-bg aspect-[4/5] rounded-xl" />
           ))}
         </div>
       </div>
@@ -92,12 +135,18 @@ export function ProfilePage() {
   const isPrivateLocked =
     profile.privacy === 'private' && !isOwner && !relationship.isFollowing;
 
+  const filteredPosts = activeCategory
+    ? posts.filter((p) => getPostPillar(p) === activeCategory)
+    : posts;
+
   const displayedPosts =
     activeTab === 'saved'
       ? savedPosts
       : activeTab === 'motion'
-        ? posts.filter((p) => p.kind === 'motion')
-        : posts;
+        ? filteredPosts.filter((p) => p.kind === 'motion')
+        : filteredPosts;
+
+  const activeCategoryLabel = activeCategory ? getPillarLabel(activeCategory) : null;
 
   async function handleFollowToggle() {
     if (!activeUserId) return;
@@ -140,6 +189,15 @@ export function ProfilePage() {
     pushToast('success', 'Profile link copied');
   }
 
+  function handlePostsTabClick() {
+    if (activeTab !== 'posts') {
+      setActiveTab('posts');
+      setSliderOpen(true);
+      return;
+    }
+    setSliderOpen((o) => !o);
+  }
+
   return (
     <div className="space-y-5 pt-4">
       <ProfileHeader
@@ -159,6 +217,7 @@ export function ProfilePage() {
         onBlockToggle={handleBlockToggle}
         onReport={() => setReportOpen(true)}
         onShare={handleShareProfile}
+        onOpenArchive={isOwner ? () => setArchiveOpen(true) : undefined}
       />
 
       {relationship.isBlocked ? (
@@ -178,54 +237,116 @@ export function ProfilePage() {
         />
       ) : (
         <>
-          <div
-            role="tablist"
-            aria-label="Profile content sections"
-            className="flex border-b border-[var(--border-subtle)]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'posts'}
-              onClick={() => setActiveTab('posts')}
-              className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 border-b-2 text-[13px] font-medium transition-colors ${
-                activeTab === 'posts'
-                  ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
+          <div ref={tabContainerRef} className="space-y-2">
+            {/* Profile Tab Bar with Prominent Interactive Posts ▾ Trigger */}
+            <div
+              role="tablist"
+              aria-label="Profile content sections"
+              className="flex items-stretch border-b border-[var(--border-subtle)]"
             >
-              <Grid className="h-4 w-4" />
-              Posts
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'motion'}
-              onClick={() => setActiveTab('motion')}
-              className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 border-b-2 text-[13px] font-medium transition-colors ${
-                activeTab === 'motion'
-                  ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Film className="h-4 w-4" />
-              Motion
-            </button>
-            {isOwner ? (
               <button
+                ref={postsTriggerRef}
                 type="button"
                 role="tab"
-                aria-selected={activeTab === 'saved'}
-                onClick={() => setActiveTab('saved')}
-                className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 border-b-2 text-[13px] font-medium transition-colors ${
-                  activeTab === 'saved'
-                    ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                aria-selected={activeTab === 'posts'}
+                aria-expanded={sliderOpen}
+                aria-haspopup="true"
+                aria-controls="profile-posts-slider"
+                onClick={handlePostsTabClick}
+                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-[13px] font-semibold transition-colors ${
+                  activeTab === 'posts'
+                    ? 'border-[var(--text-primary)] text-[var(--text-primary)]'
                     : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Bookmark className="h-4 w-4" />
-                Saved
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 transition ${
+                    sliderOpen
+                      ? 'bg-[var(--accent-fill)] text-[var(--accent-fill-ink)]'
+                      : activeTab === 'posts'
+                        ? 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]'
+                        : ''
+                  }`}
+                >
+                  <Grid className="h-3.5 w-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">
+                    {activeCategoryLabel ? `Posts · ${activeCategoryLabel}` : 'Posts'}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                      sliderOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
               </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'motion'}
+                onClick={() => {
+                  setActiveTab('motion');
+                  setSliderOpen(false);
+                }}
+                className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 text-[13px] font-medium transition-colors ${
+                  activeTab === 'motion'
+                    ? 'border-[var(--text-primary)] text-[var(--text-primary)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Film className="h-4 w-4" />
+                Motion
+              </button>
+
+              {isOwner ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'saved'}
+                  onClick={() => {
+                    setActiveTab('saved');
+                    setSliderOpen(false);
+                  }}
+                  className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border-b-2 text-[13px] font-medium transition-colors ${
+                    activeTab === 'saved'
+                      ? 'border-[var(--text-primary)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Bookmark className="h-4 w-4" />
+                  Saved
+                </button>
+              ) : null}
+            </div>
+
+            {/* Expandable Category Slider */}
+            <PostsFilterSlider
+              open={sliderOpen}
+              onClose={() => {
+                setSliderOpen(false);
+                postsTriggerRef.current?.focus();
+              }}
+              containerRef={tabContainerRef}
+              activeCategory={activeCategory}
+              totalCount={posts.length}
+              categoryCounts={categoryCounts}
+              onSelectCategory={(pillar) => setCategoryFilter(pillar)}
+            />
+
+            {/* Compact active filter summary pill when slider is collapsed */}
+            {!sliderOpen && activeCategoryLabel && activeTab !== 'saved' ? (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter(null)}
+                  aria-label={`Clear ${activeCategoryLabel} category filter`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-hover)]"
+                >
+                  <span>Filtered by: {activeCategoryLabel}</span>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             ) : null}
           </div>
 
@@ -238,11 +359,41 @@ export function ProfilePage() {
 
           {displayedPosts.length === 0 ? (
             <EmptyState
-              title="No posts yet"
+              title={
+                activeCategory && activeCategoryLabel && activeTab !== 'saved'
+                  ? `No ${activeCategoryLabel} posts yet`
+                  : 'No posts yet'
+              }
               description={
                 activeTab === 'saved'
                   ? 'Bookmark posts from Home or Explore to revisit them privately.'
-                  : 'Moments shared here will appear in chronological order.'
+                  : activeCategory && activeCategoryLabel && isOwner
+                    ? `Share your first ${activeCategoryLabel} photo or Motion, or switch back to All Posts.`
+                    : 'Moments shared here will appear in chronological order.'
+              }
+              action={
+                activeCategory && activeCategoryLabel && activeTab !== 'saved' ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {isOwner ? (
+                      <Button
+                        size="sm"
+                        onClick={() => setCreateModalOpen(true, activeCategory)}
+                        className="rounded-full"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Create in {activeCategoryLabel}
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setCategoryFilter(null)}
+                      className="rounded-full"
+                    >
+                      View all posts
+                    </Button>
+                  </div>
+                ) : undefined
               }
             />
           ) : (
@@ -257,7 +408,52 @@ export function ProfilePage() {
         onClose={() => setSelectedPost(null)}
         title={selectedPost ? `@${selectedPost.author.username}` : 'Post'}
       >
-        {selectedPost ? <PostCard post={selectedPost} /> : null}
+        {selectedPost ? (
+          <PostCard
+            post={selectedPost}
+            onFilterCategory={(pillar) => {
+              setSelectedPost(null);
+              setCategoryFilter(pillar);
+            }}
+            onCategoryChanged={(nextPillar) => {
+              setSelectedPost((prev) => (prev ? { ...prev, pillar: nextPillar } : prev));
+            }}
+            onPostUpdated={(updated) => {
+              if (updated.settingsSummary?.archivedAt && !archiveOpen) {
+                setSelectedPost(null);
+              } else {
+                setSelectedPost(updated);
+              }
+            }}
+            onPostDeleted={() => setSelectedPost(null)}
+          />
+        ) : null}
+      </Modal>
+
+      {/* Owner-only Archive Modal (Entry Point D) */}
+      <Modal
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        title="Archived posts"
+      >
+        {archivedQuery.isLoading ? (
+          <div className="grid grid-cols-3 gap-2">
+            <div className="shimmer-bg aspect-[4/5] rounded-xl" />
+            <div className="shimmer-bg aspect-[4/5] rounded-xl" />
+          </div>
+        ) : (archivedQuery.data?.length ?? 0) === 0 ? (
+          <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+            No archived posts yet. Posts you archive from Post studio appear here privately.
+          </p>
+        ) : (
+          <MediaGrid
+            posts={archivedQuery.data ?? []}
+            onSelectPost={(post) => {
+              setArchiveOpen(false);
+              setSelectedPost(post);
+            }}
+          />
+        )}
       </Modal>
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit profile">
@@ -272,7 +468,7 @@ export function ProfilePage() {
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               required
-              className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm"
+              className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm"
             />
           </div>
           <div>
@@ -284,7 +480,7 @@ export function ProfilePage() {
               type="text"
               value={editCity}
               onChange={(e) => setEditCity(e.target.value)}
-              className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm"
+              className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm"
             />
           </div>
           <div>
@@ -296,7 +492,7 @@ export function ProfilePage() {
               rows={3}
               value={editBio}
               onChange={(e) => setEditBio(e.target.value)}
-              className="w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 text-sm"
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 text-sm"
             />
           </div>
           <div>
@@ -307,7 +503,7 @@ export function ProfilePage() {
               id="edit-privacy"
               value={editPrivacy}
               onChange={(e) => setEditPrivacy(e.target.value as 'public' | 'private')}
-              className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm"
+              className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm"
             >
               <option value="public">Public (anyone can view public posts)</option>
               <option value="private">Private (approved followers only)</option>

@@ -39,6 +39,9 @@ export const InterestCategorySchema = z.enum([
 ]);
 export type InterestCategory = z.infer<typeof InterestCategorySchema>;
 
+export const StyliqPillarSchema = z.enum(['people', 'places', 'life']);
+export type StyliqPillar = z.infer<typeof StyliqPillarSchema>;
+
 export const UserProfileSchema = z.object({
   id: z.string(),
   username: z
@@ -100,6 +103,48 @@ export type MediaAsset = z.infer<typeof MediaAssetSchema>;
 export const PostVisibilitySchema = z.enum(['public', 'followers', 'private']);
 export type PostVisibility = z.infer<typeof PostVisibilitySchema>;
 
+export const CoverCropSchema = z.object({
+  x: z.number().min(0).max(100).default(50),
+  y: z.number().min(0).max(100).default(50),
+  zoom: z.number().min(1).max(2.5).default(1),
+});
+export type CoverCrop = z.infer<typeof CoverCropSchema>;
+
+export const PostSettingsSchema = z.object({
+  postId: z.string(),
+  visibility: PostVisibilitySchema,
+  commentsEnabled: z.boolean().default(true),
+  showLikeCount: z.boolean().default(true),
+  showShareCount: z.boolean().default(true),
+  reuseEnabled: z.boolean().default(false),
+  hideLocation: z.boolean().default(false),
+  hideFromDiscovery: z.boolean().default(false),
+  archivedAt: z.string().nullable().default(null),
+  pinnedAt: z.string().nullable().default(null),
+  pinPosition: z.number().int().min(1).max(3).nullable().default(null),
+  coverMediaId: z.string().nullable().default(null),
+  coverCrop: CoverCropSchema.nullable().default(null),
+  updatedAt: z.string(),
+});
+export type PostSettings = z.infer<typeof PostSettingsSchema>;
+
+export const PostStudioInsightsSchema = z.object({
+  postId: z.string(),
+  views: z.number().int().nonnegative().nullable(),
+  uniqueViewers: z.number().int().nonnegative().nullable(),
+  likes: z.number().int().nonnegative(),
+  comments: z.number().int().nonnegative(),
+  shares: z.number().int().nonnegative(),
+  saves: z.number().int().nonnegative(),
+  watchTimeSec: z.number().nonnegative().nullable(),
+  avgWatchDurationSec: z.number().nonnegative().nullable(),
+  completionRatePct: z.number().min(0).max(100).nullable(),
+  profileVisits: z.number().int().nonnegative().nullable(),
+  followersGained: z.number().int().nonnegative().nullable(),
+  dataStatus: z.enum(['available', 'partial', 'insufficient_data']),
+});
+export type PostStudioInsights = z.infer<typeof PostStudioInsightsSchema>;
+
 export const RecommendationReasonSchema = z.object({
   code: z.enum([
     'following',
@@ -128,6 +173,7 @@ export const PostItemSchema = z.object({
   locationLabel: z.string().max(80).optional(),
   hashtags: z.array(z.string()).default([]),
   category: InterestCategorySchema,
+  pillar: StyliqPillarSchema.optional(),
   media: z.array(MediaAssetSchema).min(1),
   visibility: PostVisibilitySchema,
   contentWarning: z.string().max(120).nullable().default(null),
@@ -151,6 +197,18 @@ export const PostItemSchema = z.object({
       .default(null),
   }),
   recommendationReason: RecommendationReasonSchema.nullable().default(null),
+  settingsSummary: z
+    .object({
+      commentsEnabled: z.boolean(),
+      showLikeCount: z.boolean(),
+      showShareCount: z.boolean(),
+      reuseEnabled: z.boolean(),
+      archivedAt: z.string().nullable(),
+      pinnedAt: z.string().nullable(),
+      pinPosition: z.number().int().nullable(),
+      coverMediaId: z.string().nullable(),
+    })
+    .optional(),
 });
 export type PostItem = z.infer<typeof PostItemSchema>;
 
@@ -209,8 +267,88 @@ export const ReportReasonSchema = z.enum([
   'spam_or_manipulation',
   'copyright_infringement',
   'misleading_or_harmful',
+  'hate_or_discrimination',
+  'violence_or_dangerous',
+  'sexual_or_exploitative',
+  'impersonation',
+  'self_harm_concern',
+  'other_safety_concern',
 ]);
 export type ReportReason = z.infer<typeof ReportReasonSchema>;
+
+export const ReportStatusSchema = z.enum([
+  'submitted',
+  'under_review',
+  'review_completed',
+  'action_taken',
+  'no_violation_found',
+]);
+export type ReportStatus = z.infer<typeof ReportStatusSchema>;
+
+export const UserReportSummarySchema = z.object({
+  id: z.string(),
+  targetType: z.enum(['post', 'account']),
+  targetId: z.string(),
+  reason: ReportReasonSchema,
+  status: ReportStatusSchema,
+  createdAt: z.string(),
+});
+export type UserReportSummary = z.infer<typeof UserReportSummarySchema>;
+
+export const RecommendationFeedbackReasonSchema = z.enum([
+  'not_relevant',
+  'seen_too_often',
+  'topic_not_interested',
+  'creator_not_interested',
+  'uncomfortable',
+]);
+export type RecommendationFeedbackReason = z.infer<typeof RecommendationFeedbackReasonSchema>;
+
+export const MuteScopeSchema = z.enum(['posts', 'motion', 'all']);
+export type MuteScope = z.infer<typeof MuteScopeSchema>;
+
+export const RecommendationPreferencesSchema = z.object({
+  allowInterestSignals: z.boolean(),
+  defaultFeedMode: z.enum(['for-you', 'following']),
+  interestedTopics: z.array(InterestCategorySchema).default([]),
+  avoidedTopics: z.array(InterestCategorySchema).default([]),
+  lastResetAt: z.string().nullable(),
+});
+export type RecommendationPreferences = z.infer<typeof RecommendationPreferencesSchema>;
+
+export const AudioInfoSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  creatorId: z.string(),
+  creatorUsername: z.string(),
+  creatorDisplayName: z.string(),
+  artworkUrl: z.string().nullable(),
+  durationSec: z.number().nonnegative().nullable(),
+  isOriginalAudio: z.boolean(),
+  usagePermitted: z.boolean(),
+  savedByViewer: z.boolean().default(false),
+});
+export type AudioInfo = z.infer<typeof AudioInfoSchema>;
+
+export const PlaybackSpeedSchema = z.union([
+  z.literal(0.5),
+  z.literal(0.75),
+  z.literal(1),
+  z.literal(1.25),
+  z.literal(1.5),
+  z.literal(2),
+]);
+export type PlaybackSpeed = z.infer<typeof PlaybackSpeedSchema>;
+
+export const VideoQualitySchema = z.enum(['auto', 'data-saver']);
+export type VideoQuality = z.infer<typeof VideoQualitySchema>;
+
+export const PlaybackPreferencesSchema = z.object({
+  speed: PlaybackSpeedSchema.default(1),
+  loop: z.boolean().default(true),
+  quality: VideoQualitySchema.default('auto'),
+});
+export type PlaybackPreferences = z.infer<typeof PlaybackPreferencesSchema>;
 
 export const ModerationAppealSchema = z.object({
   id: z.string(),

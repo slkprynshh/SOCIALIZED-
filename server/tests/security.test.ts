@@ -246,4 +246,23 @@ describe('STYLIQ Backend Security & Adversarial Tests', () => {
     expect(lastStatus).toBe(429);
     expect(lastCode).toBe('RATE_LIMITED');
   });
+
+  it('allows owner to recategorize own post and rejects cross-user PATCH /posts/:postId with 403', async () => {
+    const app = createApp();
+
+    // Aarav owns post_05 -> allowed to move to places
+    const ownerOk = await request(app)
+      .patch('/api/v1/posts/post_05')
+      .set('Authorization', 'Bearer mock_session_aarav')
+      .send({ pillar: 'places', category: 'places-travel' });
+    expect(ownerOk.status).toBe(200);
+    expect(ownerOk.body.pillar).toBe('places');
+
+    // Ananya cannot recategorize Aarav's post
+    const crossUserDenied = await request(app)
+      .patch('/api/v1/posts/post_05')
+      .set('Authorization', 'Bearer mock_session_ananya')
+      .send({ pillar: 'life' });
+    expect(crossUserDenied.status).toBe(403);
+  });
 });

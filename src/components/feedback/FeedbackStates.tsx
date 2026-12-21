@@ -8,23 +8,30 @@ export function PostSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="animate-pulse overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4"
+      className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4"
     >
-      <div className="mb-3 flex items-center gap-3">
-        <div className="h-10 w-10 rounded-full bg-[var(--bg-subtle)]" />
-        <div className="space-y-2">
-          <div className="h-3.5 w-32 rounded bg-[var(--bg-subtle)]" />
-          <div className="h-3 w-20 rounded bg-[var(--bg-subtle)]" />
+      <div className="mb-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="shimmer-bg h-9 w-9 rounded-full" />
+          <div className="space-y-2">
+            <div className="shimmer-bg h-3.5 w-32 rounded-full" />
+            <div className="shimmer-bg h-2.5 w-20 rounded-full" />
+          </div>
         </div>
+        <div className="shimmer-bg h-6 w-14 rounded-full" />
       </div>
-      <div className="aspect-[4/5] w-full rounded-[14px] bg-[var(--bg-secondary)]" />
-      <div className="mt-3 flex gap-2">
-        <div className="h-9 w-20 rounded-full bg-[var(--bg-subtle)]" />
-        <div className="h-9 w-16 rounded-full bg-[var(--bg-subtle)]" />
+      <div className="shimmer-bg aspect-[4/5] w-full rounded-xl" />
+      <div className="mt-3.5 flex items-center justify-between">
+        <div className="flex gap-2">
+          <div className="shimmer-bg h-8 w-16 rounded-full" />
+          <div className="shimmer-bg h-8 w-14 rounded-full" />
+          <div className="shimmer-bg h-8 w-8 rounded-full" />
+        </div>
+        <div className="shimmer-bg h-8 w-8 rounded-full" />
       </div>
       <div className="mt-3 space-y-2">
-        <div className="h-3 w-5/6 rounded bg-[var(--bg-subtle)]" />
-        <div className="h-3 w-2/3 rounded bg-[var(--bg-subtle)]" />
+        <div className="shimmer-bg h-3 w-5/6 rounded-full" />
+        <div className="shimmer-bg h-3 w-2/3 rounded-full" />
       </div>
     </div>
   );
@@ -40,7 +47,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-6 py-10 text-center">
+    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-6 py-10 text-center">
       <h3 className="text-base font-semibold text-[var(--text-primary)]">{title}</h3>
       <p className="mx-auto mt-1.5 max-w-sm text-sm text-[var(--text-secondary)]">{description}</p>
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
@@ -60,7 +67,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="rounded-[var(--radius-lg)] border border-[var(--status-error)]/30 bg-[var(--status-error-bg)] p-5 text-[var(--status-error)]"
+      className="rounded-2xl border border-[var(--status-error)]/30 bg-[var(--status-error-bg)] p-5 text-[var(--status-error)]"
     >
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -114,17 +121,31 @@ export function ToastRegion() {
         <div
           key={toast.id}
           role="status"
-          className="pointer-events-auto flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-[var(--shadow-md)]"
+          className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-[var(--shadow-md)]"
         >
-          <span>{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => dismissToast(toast.id)}
-            aria-label="Dismiss notification"
-            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <span className="font-medium">{toast.message}</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {toast.action ? (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick();
+                  dismissToast(toast.id);
+                }}
+                className="rounded-full bg-[var(--accent-fill)] px-3 py-1 text-xs font-semibold text-[var(--accent-fill-ink)] transition hover:bg-[var(--accent-fill-hover)]"
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => dismissToast(toast.id)}
+              aria-label="Dismiss notification"
+              className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       ))}
     </div>

@@ -1,18 +1,30 @@
 import type {
+  AudioInfo,
   CommentItem,
+  CoverCrop,
   CreatorInsights,
   InterestCategory,
   ModerationAppeal,
+  MuteScope,
   NotificationItem,
   OnboardingProfileInput,
+  PlaybackPreferences,
   PostItem,
+  PostSettings,
+  PostStudioInsights,
+  PostVisibility,
   ProcessingStatus,
+  RecommendationFeedbackReason,
+  RecommendationPreferences,
   RelationshipState,
   ReportReason,
+  ReportStatus,
   SignedUploadSession,
   SignInInput,
   SignUpInput,
+  StyliqPillar,
   UserProfile,
+  UserReportSummary,
   UserSettings,
 } from '@/contracts';
 import { calculateAgeYears, sanitizeText } from '@/lib/format';
@@ -36,9 +48,16 @@ interface MockDbState {
   followRequestsToUser: Record<string, string[]>;
   blockedByUser: Record<string, string[]>;
   mutedByUser: Record<string, string[]>;
-  reports: Array<{ id: string; targetType: 'post' | 'account'; targetId: string; reason: ReportReason; details: string; createdAt: string }>;
+  reports: Array<{ id: string; reporterId?: string; targetType: 'post' | 'account'; targetId: string; reason: ReportReason; details: string; status?: ReportStatus; createdAt: string }>;
   appeals: ModerationAppeal[];
   settingsByUser: Record<string, UserSettings>;
+  postSettingsById?: Record<string, PostSettings>;
+  muteScopeByUser?: Record<string, Record<string, MuteScope>>;
+  recPreferencesByUser?: Record<string, RecommendationPreferences>;
+  recFeedback?: Array<{ userId: string; postId: string; type: 'not_interested' | 'hide' | 'more_like_this'; reason?: RecommendationFeedbackReason; createdAt: string }>;
+  savedAudioByUser?: Record<string, string[]>;
+  creativeRefsByUser?: Record<string, string[]>;
+  playbackPrefsByUser?: Record<string, PlaybackPreferences>;
   recommendationResetAt: string | null;
 }
 
@@ -65,6 +84,7 @@ function createSeedDb(): MockDbState {
     settingsByUser: {
       usr_aarav: structuredClone(INITIAL_SETTINGS),
     },
+    postSettingsById: {},
     recommendationResetAt: null,
   };
 }
@@ -643,15 +663,23 @@ export const mockBackend = {
 
   async publishPost(params: {
     authorId: string;
-    kind: 'photo' | 'motion';
+    kind: 'photo' | 'motion' | 'carousel';
     caption: string;
     locationLabel?: string;
     category: InterestCategory;
+    pillar?: StyliqPillar;
     visibility: 'public' | 'followers' | 'private';
     altText: string;
     previewUrl: string;
     aspectRatio: number;
     durationSec?: number;
+    mediaItems?: Array<{
+      previewUrl: string;
+      aspectRatio: number;
+      altText?: string;
+      kind?: 'image' | 'video';
+      durationSec?: number;
+    }>;
     onStageChange?: (stage: ProcessingStatus) => void;
   }): Promise<PostItem> {
     const stages: ProcessingStatus[] = ['queued', 'scanning_malware', 'stripping_exif', 'transcoding'];
@@ -670,8 +698,53 @@ export const mockBackend = {
       ),
     );
 
+    const nowTs = Date.now();
+    const normalizedMedia =
+      params.mediaItems && params.mediaItems.length > 0
+        ? params.mediaItems.map((item, idx) => {
+            const ratio = item.aspectRatio || params.aspectRatio || 1;
+            const isVideo = item.kind === 'video' || params.kind === 'motion';
+            return {
+              id: `med_${nowTs}_${idx}`,
+              kind: isVideo ? ('video' as const) : ('image' as const),
+              aspectRatio: ratio,
+              width: 900,
+              height: Math.round(900 / ratio),
+              altText: sanitizeText(item.altText || params.altText),
+              previewUrl: item.previewUrl,
+              posterUrl: isVideo ? item.previewUrl : undefined,
+              durationSec: item.durationSec ?? params.durationSec,
+              variants: [],
+              exifStripped: true,
+              signedExpiresAt: null,
+            };
+          })
+        : [
+            {
+              id: `med_${nowTs}`,
+              kind: params.kind === 'motion' ? ('video' as const) : ('image' as const),
+              aspectRatio: params.aspectRatio || 1,
+              width: 900,
+              height: Math.round(900 / (params.aspectRatio || 1)),
+              altText: sanitizeText(params.altText),
+              previewUrl: params.previewUrl,
+              posterUrl: params.kind === 'motion' ? params.previewUrl : undefined,
+              durationSec: params.durationSec,
+              variants: [],
+              exifStripped: true,
+              signedExpiresAt: null,
+            },
+          ];
+
+    const resolvedKind: PostItem['kind'] =
+      params.kind === 'motion'
+        ? 'motion'
+        : normalizedMedia.length > 1
+          ? 'carousel'
+          : 'photo';
+
     const post: PostItem = {
-      id: `post_${Date.now()}`,
+      id: `post_${nowTs}`,
       author: {
         id: author.id,
         username: author.username,
@@ -681,31 +754,17 @@ export const mockBackend = {
         city: author.city,
         isVerifiedCreator: author.isVerifiedCreator,
       },
-      kind: params.kind,
+      kind: resolvedKind,
       caption: sanitizeText(params.caption),
       locationLabel: params.locationLabel ? sanitizeText(params.locationLabel) : undefined,
       hashtags,
       category: params.category,
-      media: [
-        {
-          id: `med_${Date.now()}`,
-          kind: params.kind === 'motion' ? 'video' : 'image',
-          aspectRatio: params.aspectRatio || 1,
-          width: 900,
-          height: Math.round(900 / (params.aspectRatio || 1)),
-          altText: sanitizeText(params.altText),
-          previewUrl: params.previewUrl,
-          posterUrl: params.kind === 'motion' ? params.previewUrl : undefined,
-          durationSec: params.durationSec,
-          variants: [],
-          exifStripped: true,
-          signedExpiresAt: null,
-        },
-      ],
+      pillar: params.pillar,
+      media: normalizedMedia,
       visibility: params.visibility,
       contentWarning: null,
       createdAt: new Date().toISOString(),
-      counters: { likes: 0, comments: 0, saves: 0, shares: 0, views: params.kind === 'motion' ? 0 : undefined },
+      counters: { likes: 0, comments: 0, saves: 0, shares: 0, views: resolvedKind === 'motion' ? 0 : undefined },
       viewerState: { liked: false, saved: false, hidden: false, canView: true, unavailableReason: null },
       recommendationReason: { code: 'fresh_original', label: 'Published moments ago' },
     };
@@ -717,23 +776,639 @@ export const mockBackend = {
     return post;
   },
 
+  async updatePostCategory(
+    viewerId: string,
+    postId: string,
+    pillar: StyliqPillar,
+    category?: InterestCategory,
+  ): Promise<PostItem> {
+    await delay(50);
+    const db = loadDb();
+    const idx = db.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) throw new Error('Post not found');
+    const post = db.posts[idx]!;
+    if (post.author.id !== viewerId) {
+      throw new Error('You can only update your own posts.');
+    }
+    const updated: PostItem = {
+      ...post,
+      pillar,
+      category: category ?? post.category,
+    };
+    db.posts[idx] = updated;
+    saveDb(db);
+    return updated;
+  },
+
+  async getPostSettings(viewerId: string, postId: string): Promise<PostSettings> {
+    await delay(50);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) throw new Error('Post not found');
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can view settings.');
+    const existing = db.postSettingsById?.[postId];
+    if (existing) return { ...existing, visibility: post.visibility };
+    const fresh: PostSettings = {
+      postId,
+      visibility: post.visibility,
+      commentsEnabled: true,
+      showLikeCount: true,
+      showShareCount: true,
+      reuseEnabled: false,
+      hideLocation: false,
+      hideFromDiscovery: false,
+      archivedAt: null,
+      pinnedAt: null,
+      pinPosition: null,
+      coverMediaId: post.media[0]?.id ?? null,
+      coverCrop: null,
+      updatedAt: post.createdAt,
+    };
+    db.postSettingsById = { ...(db.postSettingsById ?? {}), [postId]: fresh };
+    saveDb(db);
+    return fresh;
+  },
+
+  async updatePostSettings(
+    viewerId: string,
+    postId: string,
+    patch: Partial<
+      Pick<
+        PostSettings,
+        | 'visibility'
+        | 'commentsEnabled'
+        | 'showLikeCount'
+        | 'showShareCount'
+        | 'reuseEnabled'
+        | 'hideLocation'
+        | 'hideFromDiscovery'
+      >
+    >,
+  ): Promise<PostSettings> {
+    await delay(60);
+    const db = loadDb();
+    const idx = db.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) throw new Error('Post not found');
+    const post = db.posts[idx]!;
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can update settings.');
+    const current = db.postSettingsById?.[postId] ?? {
+      postId,
+      visibility: post.visibility,
+      commentsEnabled: true,
+      showLikeCount: true,
+      showShareCount: true,
+      reuseEnabled: false,
+      hideLocation: false,
+      hideFromDiscovery: false,
+      archivedAt: null,
+      pinnedAt: null,
+      pinPosition: null,
+      coverMediaId: post.media[0]?.id ?? null,
+      coverCrop: null,
+      updatedAt: post.createdAt,
+    };
+    if (patch.visibility) post.visibility = patch.visibility;
+    const next: PostSettings = {
+      ...current,
+      ...patch,
+      visibility: post.visibility,
+      updatedAt: new Date().toISOString(),
+    };
+    db.postSettingsById = { ...(db.postSettingsById ?? {}), [postId]: next };
+    db.posts[idx] = {
+      ...post,
+      settingsSummary: {
+        commentsEnabled: next.commentsEnabled,
+        showLikeCount: next.showLikeCount,
+        showShareCount: next.showShareCount,
+        reuseEnabled: next.reuseEnabled,
+        archivedAt: next.archivedAt,
+        pinnedAt: next.pinnedAt,
+        pinPosition: next.pinPosition,
+        coverMediaId: next.coverMediaId,
+      },
+    };
+    saveDb(db);
+    return next;
+  },
+
+  async updatePostDetails(
+    viewerId: string,
+    postId: string,
+    patch: {
+      caption?: string;
+      locationLabel?: string | null;
+      altText?: string;
+      pillar?: StyliqPillar;
+      category?: InterestCategory;
+      visibility?: PostVisibility;
+    },
+  ): Promise<PostItem> {
+    await delay(60);
+    const db = loadDb();
+    const idx = db.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) throw new Error('Post not found');
+    const post = db.posts[idx]!;
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can edit this post.');
+    const nextCaption = patch.caption !== undefined ? sanitizeText(patch.caption) : post.caption;
+    const nextMedia = [...post.media];
+    if (patch.altText !== undefined && nextMedia[0]) {
+      nextMedia[0] = { ...nextMedia[0], altText: sanitizeText(patch.altText) };
+    }
+    const updated: PostItem = {
+      ...post,
+      caption: nextCaption,
+      hashtags:
+        patch.caption !== undefined
+          ? Array.from(
+              new Set(
+                (nextCaption.match(/#[a-zA-Z0-9_]+/g) ?? []).map((h) => h.slice(1).toLowerCase()),
+              ),
+            )
+          : post.hashtags,
+      locationLabel:
+        patch.locationLabel !== undefined
+          ? patch.locationLabel
+            ? sanitizeText(patch.locationLabel)
+            : undefined
+          : post.locationLabel,
+      media: nextMedia,
+      pillar: patch.pillar ?? post.pillar,
+      category: patch.category ?? post.category,
+      visibility: patch.visibility ?? post.visibility,
+    };
+    db.posts[idx] = updated;
+    saveDb(db);
+    return updated;
+  },
+
+  async archivePost(viewerId: string, postId: string): Promise<PostItem> {
+    await delay(60);
+    const db = loadDb();
+    const idx = db.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) throw new Error('Post not found');
+    const post = db.posts[idx]!;
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can archive.');
+    const nowIso = new Date().toISOString();
+    const prev = db.postSettingsById?.[postId] ?? {
+      postId,
+      visibility: post.visibility,
+      commentsEnabled: true,
+      showLikeCount: true,
+      showShareCount: true,
+      reuseEnabled: false,
+      hideLocation: false,
+      hideFromDiscovery: false,
+      archivedAt: null,
+      pinnedAt: null,
+      pinPosition: null,
+      coverMediaId: post.media[0]?.id ?? null,
+      coverCrop: null,
+      updatedAt: nowIso,
+    };
+    const next: PostSettings = { ...prev, archivedAt: nowIso, pinnedAt: null, pinPosition: null, updatedAt: nowIso };
+    db.postSettingsById = { ...(db.postSettingsById ?? {}), [postId]: next };
+    const updated: PostItem = {
+      ...post,
+      settingsSummary: {
+        commentsEnabled: next.commentsEnabled,
+        showLikeCount: next.showLikeCount,
+        showShareCount: next.showShareCount,
+        reuseEnabled: next.reuseEnabled,
+        archivedAt: next.archivedAt,
+        pinnedAt: null,
+        pinPosition: null,
+        coverMediaId: next.coverMediaId,
+      },
+    };
+    db.posts[idx] = updated;
+    saveDb(db);
+    return updated;
+  },
+
+  async restorePost(viewerId: string, postId: string): Promise<PostItem> {
+    await delay(60);
+    const db = loadDb();
+    const idx = db.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) throw new Error('Post not found');
+    const post = db.posts[idx]!;
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can restore.');
+    const prev = db.postSettingsById?.[postId];
+    if (prev) {
+      const next: PostSettings = { ...prev, archivedAt: null, updatedAt: new Date().toISOString() };
+      db.postSettingsById = { ...(db.postSettingsById ?? {}), [postId]: next };
+      db.posts[idx] = {
+        ...post,
+        settingsSummary: {
+          commentsEnabled: next.commentsEnabled,
+          showLikeCount: next.showLikeCount,
+          showShareCount: next.showShareCount,
+          reuseEnabled: next.reuseEnabled,
+          archivedAt: null,
+          pinnedAt: next.pinnedAt,
+          pinPosition: next.pinPosition,
+          coverMediaId: next.coverMediaId,
+        },
+      };
+      saveDb(db);
+      return db.posts[idx]!;
+    }
+    return post;
+  },
+
+  async getArchivedPosts(viewerId: string): Promise<PostItem[]> {
+    await delay(50);
+    const db = loadDb();
+    return db.posts.filter(
+      (p) => p.author.id === viewerId && Boolean(db.postSettingsById?.[p.id]?.archivedAt),
+    );
+  },
+
+  async setPostPin(viewerId: string, postId: string, pinned: boolean): Promise<PostItem> {
+    await delay(50);
+    const db = loadDb();
+    const idx = db.posts.findIndex((p) => p.id === postId);
+    if (idx === -1) throw new Error('Post not found');
+    const post = db.posts[idx]!;
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can pin.');
+    const prev = db.postSettingsById?.[postId] ?? {
+      postId,
+      visibility: post.visibility,
+      commentsEnabled: true,
+      showLikeCount: true,
+      showShareCount: true,
+      reuseEnabled: false,
+      hideLocation: false,
+      hideFromDiscovery: false,
+      archivedAt: null,
+      pinnedAt: null,
+      pinPosition: null,
+      coverMediaId: post.media[0]?.id ?? null,
+      coverCrop: null,
+      updatedAt: new Date().toISOString(),
+    };
+    const pinnedCount = db.posts.filter(
+      (p) => p.author.id === viewerId && Boolean(db.postSettingsById?.[p.id]?.pinnedAt),
+    ).length;
+    if (pinned && !prev.pinnedAt && pinnedCount >= 3) {
+      throw new Error('You can pin up to 3 posts on your profile.');
+    }
+    const next: PostSettings = {
+      ...prev,
+      pinnedAt: pinned ? prev.pinnedAt ?? new Date().toISOString() : null,
+      pinPosition: pinned ? prev.pinPosition ?? ((pinnedCount + 1) as 1 | 2 | 3) : null,
+      updatedAt: new Date().toISOString(),
+    };
+    db.postSettingsById = { ...(db.postSettingsById ?? {}), [postId]: next };
+    db.posts[idx] = {
+      ...post,
+      settingsSummary: {
+        commentsEnabled: next.commentsEnabled,
+        showLikeCount: next.showLikeCount,
+        showShareCount: next.showShareCount,
+        reuseEnabled: next.reuseEnabled,
+        archivedAt: next.archivedAt,
+        pinnedAt: next.pinnedAt,
+        pinPosition: next.pinPosition,
+        coverMediaId: next.coverMediaId,
+      },
+    };
+    saveDb(db);
+    return db.posts[idx]!;
+  },
+
+  async updatePostCover(
+    viewerId: string,
+    postId: string,
+    patch: { coverMediaId?: string; coverCrop?: CoverCrop },
+  ): Promise<PostSettings> {
+    await delay(50);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) throw new Error('Post not found');
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can adjust cover.');
+    const prev = db.postSettingsById?.[postId] ?? {
+      postId,
+      visibility: post.visibility,
+      commentsEnabled: true,
+      showLikeCount: true,
+      showShareCount: true,
+      reuseEnabled: false,
+      hideLocation: false,
+      hideFromDiscovery: false,
+      archivedAt: null,
+      pinnedAt: null,
+      pinPosition: null,
+      coverMediaId: post.media[0]?.id ?? null,
+      coverCrop: null,
+      updatedAt: new Date().toISOString(),
+    };
+    const next: PostSettings = {
+      ...prev,
+      coverMediaId: patch.coverMediaId ?? prev.coverMediaId,
+      coverCrop: patch.coverCrop ?? prev.coverCrop,
+      updatedAt: new Date().toISOString(),
+    };
+    db.postSettingsById = { ...(db.postSettingsById ?? {}), [postId]: next };
+    saveDb(db);
+    return next;
+  },
+
+  async getPostInsights(viewerId: string, postId: string): Promise<PostStudioInsights> {
+    await delay(50);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) throw new Error('Post not found');
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can view insights.');
+    const hasViews = typeof post.counters.views === 'number';
+    return {
+      postId,
+      views: hasViews ? post.counters.views! : null,
+      uniqueViewers: null,
+      likes: post.counters.likes,
+      comments: post.counters.comments,
+      shares: post.counters.shares,
+      saves: post.counters.saves,
+      watchTimeSec: null,
+      avgWatchDurationSec: null,
+      completionRatePct: null,
+      profileVisits: null,
+      followersGained: null,
+      dataStatus: hasViews ? 'partial' : 'insufficient_data',
+    };
+  },
+
+  async deletePost(viewerId: string, postId: string): Promise<void> {
+    await delay(60);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) throw new Error('Post not found');
+    if (post.author.id !== viewerId) throw new Error('Only the post owner can delete.');
+    db.posts = db.posts.filter((p) => p.id !== postId);
+    if (db.postSettingsById) delete db.postSettingsById[postId];
+    saveDb(db);
+  },
+
+  async deleteComment(viewerId: string, commentId: string): Promise<void> {
+    await delay(50);
+    const db = loadDb();
+    for (const [postId, list] of Object.entries(db.comments)) {
+      const target = list.find((c) => c.id === commentId);
+      if (!target) continue;
+      const post = db.posts.find((p) => p.id === postId);
+      if (target.author.id !== viewerId && post?.author.id !== viewerId) {
+        throw new Error('Unauthorized to delete comment.');
+      }
+      db.comments[postId] = list.filter((c) => c.id !== commentId);
+      if (post) {
+        db.posts = db.posts.map((p) =>
+          p.id === postId ? { ...p, counters: { ...p.counters, comments: Math.max(0, p.counters.comments - 1) } } : p,
+        );
+      }
+      saveDb(db);
+      return;
+    }
+  },
+
   async submitReport(
     targetType: 'post' | 'account',
     targetId: string,
     reason: ReportReason,
     details: string,
-  ): Promise<void> {
+  ): Promise<UserReportSummary> {
     await delay(80);
     const db = loadDb();
-    db.reports.push({
+    const record = {
       id: `rep_${Date.now()}`,
       targetType,
       targetId,
       reason,
       details: sanitizeText(details),
+      status: 'submitted' as const,
       createdAt: new Date().toISOString(),
-    });
+    };
+    db.reports.unshift(record);
     saveDb(db);
+    return {
+      id: record.id,
+      targetType: record.targetType,
+      targetId: record.targetId,
+      reason: record.reason,
+      status: record.status,
+      createdAt: record.createdAt,
+    };
+  },
+
+  async getMyReports(): Promise<UserReportSummary[]> {
+    await delay(50);
+    return loadDb().reports.map((r) => ({
+      id: r.id,
+      targetType: r.targetType,
+      targetId: r.targetId,
+      reason: r.reason,
+      status: r.status ?? 'submitted',
+      createdAt: r.createdAt,
+    }));
+  },
+
+  async submitRecommendationFeedback(
+    viewerId: string,
+    postId: string,
+    type: 'not_interested' | 'hide' | 'more_like_this',
+    reason?: RecommendationFeedbackReason,
+  ): Promise<void> {
+    await delay(50);
+    const db = loadDb();
+    db.recFeedback = [
+      ...(db.recFeedback ?? []),
+      { userId: viewerId, postId, type, reason, createdAt: new Date().toISOString() },
+    ];
+    if (type === 'not_interested' || type === 'hide') {
+      db.posts = db.posts.map((p) =>
+        p.id === postId ? { ...p, viewerState: { ...p.viewerState, hidden: true } } : p,
+      );
+    }
+    saveDb(db);
+  },
+
+  async undoRecommendationFeedback(viewerId: string, postId: string): Promise<void> {
+    await delay(40);
+    const db = loadDb();
+    db.recFeedback = (db.recFeedback ?? []).filter(
+      (f) => !(f.userId === viewerId && f.postId === postId),
+    );
+    db.posts = db.posts.map((p) =>
+      p.id === postId ? { ...p, viewerState: { ...p.viewerState, hidden: false } } : p,
+    );
+    saveDb(db);
+  },
+
+  async getRecommendationReason(
+    viewerId: string | null,
+    postId: string,
+  ): Promise<{ code: string; label: string }> {
+    await delay(40);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post) throw new Error('Post not found');
+    const following = viewerId ? db.followingByUser[viewerId] ?? [] : [];
+    const viewer = viewerId ? db.users.find((u) => u.id === viewerId) : null;
+    if (following.includes(post.author.id)) {
+      return { code: 'following', label: `You follow @${post.author.username}.` };
+    }
+    if (viewer?.interests.includes(post.category)) {
+      return {
+        code: 'interest_match',
+        label: `Matches your selected topic: ${post.category.replace('-', ' ')}.`,
+      };
+    }
+    return {
+      code: 'fresh_original',
+      label: 'Recent public post shown because it is newly published.',
+    };
+  },
+
+  async getRecommendationPreferences(viewerId: string): Promise<RecommendationPreferences> {
+    await delay(40);
+    const db = loadDb();
+    return (
+      db.recPreferencesByUser?.[viewerId] ?? {
+        allowInterestSignals: true,
+        defaultFeedMode: 'for-you',
+        interestedTopics: [],
+        avoidedTopics: [],
+        lastResetAt: null,
+      }
+    );
+  },
+
+  async updateRecommendationPreferences(
+    viewerId: string,
+    patch: Partial<Omit<RecommendationPreferences, 'lastResetAt'>>,
+  ): Promise<RecommendationPreferences> {
+    await delay(50);
+    const db = loadDb();
+    const prev = db.recPreferencesByUser?.[viewerId] ?? {
+      allowInterestSignals: true,
+      defaultFeedMode: 'for-you' as const,
+      interestedTopics: [],
+      avoidedTopics: [],
+      lastResetAt: null,
+    };
+    const next: RecommendationPreferences = { ...prev, ...patch };
+    db.recPreferencesByUser = { ...(db.recPreferencesByUser ?? {}), [viewerId]: next };
+    saveDb(db);
+    return next;
+  },
+
+  async setMuteWithScope(viewerId: string, targetUserId: string, scope: MuteScope): Promise<void> {
+    await delay(50);
+    const db = loadDb();
+    const muted = new Set(db.mutedByUser[viewerId] ?? []);
+    muted.add(targetUserId);
+    db.mutedByUser[viewerId] = Array.from(muted);
+    db.muteScopeByUser = {
+      ...(db.muteScopeByUser ?? {}),
+      [viewerId]: { ...(db.muteScopeByUser?.[viewerId] ?? {}), [targetUserId]: scope },
+    };
+    saveDb(db);
+  },
+
+  async unmuteUser(viewerId: string, targetUserId: string): Promise<void> {
+    await delay(40);
+    const db = loadDb();
+    db.mutedByUser[viewerId] = (db.mutedByUser[viewerId] ?? []).filter((id) => id !== targetUserId);
+    saveDb(db);
+  },
+
+  async setBlocked(viewerId: string, targetUserId: string, blocked: boolean): Promise<void> {
+    await delay(50);
+    const db = loadDb();
+    const set = new Set(db.blockedByUser[viewerId] ?? []);
+    if (blocked) {
+      set.add(targetUserId);
+      db.followingByUser[viewerId] = (db.followingByUser[viewerId] ?? []).filter((id) => id !== targetUserId);
+      db.followingByUser[targetUserId] = (db.followingByUser[targetUserId] ?? []).filter((id) => id !== viewerId);
+    } else {
+      set.delete(targetUserId);
+    }
+    db.blockedByUser[viewerId] = Array.from(set);
+    saveDb(db);
+  },
+
+  async authorizeDownload(
+    viewerId: string | null,
+    postId: string,
+  ): Promise<{ authorized: boolean; mediaUrl: string }> {
+    await delay(50);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post || !canViewPost(db, viewerId, post)) throw new Error('Post unavailable.');
+    if (post.visibility !== 'public' && post.author.id !== viewerId) {
+      throw new Error('Downloads are disabled for private or followers-only posts.');
+    }
+    return { authorized: true, mediaUrl: post.media[0]!.previewUrl };
+  },
+
+  async getMotionAudio(viewerId: string | null, postId: string): Promise<AudioInfo> {
+    await delay(40);
+    const db = loadDb();
+    const post = db.posts.find((p) => p.id === postId);
+    if (!post || !canViewPost(db, viewerId, post)) throw new Error('Motion clip not found.');
+    const audioId = `aud_${post.id}`;
+    const saved = viewerId ? (db.savedAudioByUser?.[viewerId] ?? []).includes(audioId) : false;
+    return {
+      id: audioId,
+      title: `Original audio — @${post.author.username}`,
+      creatorId: post.author.id,
+      creatorUsername: post.author.username,
+      creatorDisplayName: post.author.displayName,
+      artworkUrl: post.media[0]?.posterUrl ?? post.media[0]?.previewUrl ?? null,
+      durationSec: post.media[0]?.durationSec ?? null,
+      isOriginalAudio: true,
+      usagePermitted: Boolean(db.postSettingsById?.[post.id]?.reuseEnabled),
+      savedByViewer: saved,
+    };
+  },
+
+  async setSavedAudio(viewerId: string, audioId: string, save: boolean): Promise<boolean> {
+    await delay(40);
+    const db = loadDb();
+    const set = new Set(db.savedAudioByUser?.[viewerId] ?? []);
+    if (save) set.add(audioId);
+    else set.delete(audioId);
+    db.savedAudioByUser = { ...(db.savedAudioByUser ?? {}), [viewerId]: Array.from(set) };
+    saveDb(db);
+    return save;
+  },
+
+  async setCreativeReference(viewerId: string, postId: string, save: boolean): Promise<boolean> {
+    await delay(40);
+    const db = loadDb();
+    const set = new Set(db.creativeRefsByUser?.[viewerId] ?? []);
+    if (save) set.add(postId);
+    else set.delete(postId);
+    db.creativeRefsByUser = { ...(db.creativeRefsByUser ?? {}), [viewerId]: Array.from(set) };
+    saveDb(db);
+    return save;
+  },
+
+  async getPlaybackPreferences(viewerId: string): Promise<PlaybackPreferences> {
+    await delay(30);
+    return loadDb().playbackPrefsByUser?.[viewerId] ?? { speed: 1, loop: true, quality: 'auto' };
+  },
+
+  async updatePlaybackPreferences(
+    viewerId: string,
+    patch: Partial<PlaybackPreferences>,
+  ): Promise<PlaybackPreferences> {
+    await delay(40);
+    const db = loadDb();
+    const prev = db.playbackPrefsByUser?.[viewerId] ?? { speed: 1 as const, loop: true, quality: 'auto' as const };
+    const next: PlaybackPreferences = { ...prev, ...patch };
+    db.playbackPrefsByUser = { ...(db.playbackPrefsByUser ?? {}), [viewerId]: next };
+    saveDb(db);
+    return next;
   },
 
   async submitAppeal(targetType: 'post' | 'account', targetId: string, reason: string): Promise<ModerationAppeal> {

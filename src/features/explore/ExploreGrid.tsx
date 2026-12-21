@@ -1,23 +1,32 @@
-import { Link } from 'react-router-dom';
 import { Film } from 'lucide-react';
 import type { PostItem } from '@/contracts';
 
-export function ExploreGrid({ posts }: { posts: PostItem[] }) {
+export function ExploreGrid({
+  posts,
+  onSelectPost,
+}: {
+  posts: PostItem[];
+  onSelectPost: (post: PostItem) => void;
+}) {
   return (
     <section aria-label="Posts">
       <h2 className="mb-3 text-[14px] font-semibold text-[var(--text-primary)]">
-        Posts & Motion
+        Posts &amp; Motion
       </h2>
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
         {posts.map((post, index) => {
           const media = post.media[0]!;
           const isLead = index === 0 && posts.length >= 4;
           return (
-            <Link
+            <button
               key={post.id}
-              to={post.kind === 'motion' ? '/motion' : `/u/${post.author.username}`}
-              className={`group relative overflow-hidden rounded-[14px] bg-[var(--bg-secondary)] ${
-                isLead ? 'col-span-2 aspect-[16/10] sm:col-span-2 sm:row-span-2 sm:aspect-auto' : 'aspect-[4/5]'
+              type="button"
+              onClick={() => onSelectPost(post)}
+              aria-label={`Open post by @${post.author.username}: ${post.caption.slice(0, 48)}`}
+              className={`group relative overflow-hidden rounded-[14px] bg-[var(--bg-secondary)] text-left ${
+                isLead
+                  ? 'col-span-2 aspect-[16/10] sm:col-span-2 sm:row-span-2 sm:aspect-auto'
+                  : 'aspect-[4/5]'
               }`}
             >
               <img
@@ -39,7 +48,7 @@ export function ExploreGrid({ posts }: { posts: PostItem[] }) {
                   ) : null}
                 </div>
               </div>
-            </Link>
+            </button>
           );
         })}
       </div>

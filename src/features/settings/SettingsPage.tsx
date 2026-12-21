@@ -53,6 +53,12 @@ export function SettingsPage() {
     queryFn: () => projectXService.getAppeals(),
   });
 
+  const reportsQuery = useQuery({
+    queryKey: ['my-reports', activeUserId],
+    queryFn: () => projectXService.getMyReports(),
+    enabled: Boolean(activeUserId),
+  });
+
   async function handleResetRecommendations() {
     if (!activeUserId) return;
     const ts = await projectXService.resetRecommendations(activeUserId);
@@ -340,6 +346,39 @@ export function SettingsPage() {
           <strong className="text-[var(--text-primary)]">Grievance Officer (IT Rules, 2021):</strong>{' '}
           grievance-officer@projectx.example.in · Acknowledgement within 24 hours, resolution within 15 days.
         </div>
+      </Card>
+
+      {/* Report Transparency — Your Reports */}
+      <Card className="p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold">Your reports</h2>
+          <span className="text-xs text-[var(--text-muted)]">
+            {reportsQuery.data?.length ?? 0} submitted
+          </span>
+        </div>
+        {(reportsQuery.data?.length ?? 0) === 0 ? (
+          <p className="text-xs text-[var(--text-secondary)]">
+            Reports you submit from Feed controls appear here with their current review status.
+          </p>
+        ) : (
+          <ul className="divide-y divide-[var(--border-subtle)]">
+            {reportsQuery.data?.map((rep) => (
+              <li key={rep.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <div className="font-medium capitalize text-[var(--text-primary)]">
+                    {rep.reason.replace(/_/g, ' ')}
+                  </div>
+                  <div className="text-[var(--text-muted)]">
+                    {rep.targetType} · {new Date(rep.createdAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <Badge tone={rep.status === 'action_taken' ? 'success' : 'neutral'}>
+                  {rep.status.replace(/_/g, ' ')}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       {/* DPDP Compliance: Export & Delete Account */}

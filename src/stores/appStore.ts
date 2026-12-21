@@ -7,6 +7,10 @@ export interface ToastMessage {
   id: string;
   tone: 'info' | 'success' | 'warning' | 'error';
   message: string;
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 export interface LocalDraft {
@@ -27,8 +31,10 @@ interface AppState {
   dataSaver: boolean;
   reduceMotion: boolean;
   feedMode: 'for-you' | 'following';
-  activePillar: 'people' | 'places' | 'life' | 'trends';
+  activePillar: 'people' | 'places' | 'life';
   isOffline: boolean;
+  createModalOpen: boolean;
+  createDefaultPillar: 'people' | 'places' | 'life' | null;
   sessionToken: string | null;
   activeUserId: string | null;
   toasts: ToastMessage[];
@@ -40,10 +46,15 @@ interface AppState {
   setDataSaver: (enabled: boolean) => void;
   setReduceMotion: (enabled: boolean) => void;
   setFeedMode: (mode: 'for-you' | 'following') => void;
-  setActivePillar: (pillar: 'people' | 'places' | 'life' | 'trends') => void;
+  setActivePillar: (pillar: 'people' | 'places' | 'life') => void;
   setOffline: (offline: boolean) => void;
+  setCreateModalOpen: (open: boolean, defaultPillar?: 'people' | 'places' | 'life' | null) => void;
   setSession: (token: string | null, userId: string | null) => void;
-  pushToast: (tone: ToastMessage['tone'], message: string) => void;
+  pushToast: (
+    tone: ToastMessage['tone'],
+    message: string,
+    action?: ToastMessage['action'],
+  ) => void;
   dismissToast: (id: string) => void;
   saveDraft: (draft: LocalDraft) => void;
   deleteDraft: (id: string) => void;
@@ -54,13 +65,15 @@ interface AppState {
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      theme: 'dark',
+      theme: 'light',
       language: 'en',
       dataSaver: detectConstrainedConnection(),
       reduceMotion: false,
       feedMode: 'for-you',
       activePillar: 'people',
       isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
+      createModalOpen: false,
+      createDefaultPillar: null,
       sessionToken: 'mock_session_aarav',
       activeUserId: 'usr_aarav',
       toasts: [],
@@ -74,12 +87,22 @@ export const useAppStore = create<AppState>()(
       setFeedMode: (feedMode) => set({ feedMode }),
       setActivePillar: (activePillar) => set({ activePillar }),
       setOffline: (isOffline) => set({ isOffline }),
+      setCreateModalOpen: (createModalOpen, defaultPillar = null) =>
+        set({
+          createModalOpen,
+          createDefaultPillar: createModalOpen ? defaultPillar : null,
+        }),
       setSession: (sessionToken, activeUserId) => set({ sessionToken, activeUserId }),
-      pushToast: (tone, message) =>
+      pushToast: (tone, message, action) =>
         set((state) => ({
           toasts: [
             ...state.toasts.slice(-3),
-            { id: `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, tone, message },
+            {
+              id: `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              tone,
+              message,
+              action,
+            },
           ],
         })),
       dismissToast: (id) =>

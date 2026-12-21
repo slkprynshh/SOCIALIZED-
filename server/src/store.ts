@@ -4,9 +4,16 @@ import type {
   CreatorInsights,
   InterestCategory,
   ModerationAppeal,
+  MuteScope,
   NotificationItem,
+  PlaybackPreferences,
   PostItem,
+  PostSettings,
+  PostStudioInsights,
+  RecommendationFeedbackReason,
   ReportReason,
+  ReportStatus,
+  StyliqPillar,
   UserProfile,
 } from '../../src/contracts/index';
 import {
@@ -45,6 +52,7 @@ export interface ServerStore {
     targetId: string;
     reason: ReportReason;
     details: string;
+    status: ReportStatus;
     createdAt: string;
   }>;
   appeals: ScopedAppeal[];
@@ -65,8 +73,28 @@ export interface ServerStore {
       scanStatus: 'pending' | 'clean' | 'quarantined';
     }
   >;
-  recPreferencesByUser: Record<string, { allowInterestSignals: boolean; defaultFeedMode: 'for-you' | 'following'; lastResetAt: string | null }>;
-  recFeedback: Array<{ userId: string; postId: string; type: 'not_interested' | 'hide' | 'more_like_this'; createdAt: string }>;
+  recPreferencesByUser: Record<
+    string,
+    {
+      allowInterestSignals: boolean;
+      defaultFeedMode: 'for-you' | 'following';
+      interestedTopics: InterestCategory[];
+      avoidedTopics: InterestCategory[];
+      lastResetAt: string | null;
+    }
+  >;
+  recFeedback: Array<{
+    userId: string;
+    postId: string;
+    type: 'not_interested' | 'hide' | 'more_like_this';
+    reason?: RecommendationFeedbackReason;
+    createdAt: string;
+  }>;
+  muteScopeByUser: Record<string, Record<string, MuteScope>>;
+  savedAudioByUser: Record<string, string[]>;
+  creativeRefsByUser: Record<string, string[]>;
+  playbackPrefsByUser: Record<string, PlaybackPreferences>;
+  postSettingsById: Record<string, PostSettings>;
 }
 
 export function createInitialServerStore(): ServerStore {
@@ -132,7 +160,41 @@ export function createInitialServerStore(): ServerStore {
     uploadSessions: {},
     recPreferencesByUser: {},
     recFeedback: [],
+    muteScopeByUser: {},
+    savedAudioByUser: {},
+    creativeRefsByUser: {},
+    playbackPrefsByUser: {},
+    postSettingsById: {},
   };
+}
+
+export function getOrCreatePostSettings(store: ServerStore, post: PostItem): PostSettings {
+  const existing = store.postSettingsById[post.id];
+  if (existing) {
+    return { ...existing, visibility: post.visibility };
+  }
+  const fresh: PostSettings = {
+    postId: post.id,
+    visibility: post.visibility,
+    commentsEnabled: true,
+    showLikeCount: true,
+    showShareCount: true,
+    reuseEnabled: false,
+    hideLocation: false,
+    hideFromDiscovery: false,
+    archivedAt: null,
+    pinnedAt: null,
+    pinPosition: null,
+    coverMediaId: post.media[0]?.id ?? null,
+    coverCrop: null,
+    updatedAt: post.createdAt,
+  };
+  store.postSettingsById[post.id] = fresh;
+  return fresh;
+}
+
+export function isPostArchived(store: ServerStore, postId: string): boolean {
+  return Boolean(store.postSettingsById[postId]?.archivedAt);
 }
 
 /**
@@ -148,6 +210,11 @@ export function serverCanViewPost(
 
   const author = store.users.find((u) => u.id === post.author.id);
   if (!author) return false;
+
+  // Archived posts are hidden from everyone except their owner (in Archive view)
+  if (isPostArchived(store, post.id)) {
+    return viewerId === post.author.id;
+  }
 
   if (!viewerId) {
     return post.visibility === 'public' && author.privacy === 'public';
@@ -179,9 +246,17 @@ export function hydratePostForViewer(
   const saved = viewerId ? store.savesByUser[viewerId]?.has(post.id) ?? false : false;
   const hidden = viewerId ? store.hiddenByUser[viewerId]?.has(post.id) ?? false : false;
   const canView = serverCanViewPost(store, viewerId, post);
+  const settings = store.postSettingsById[post.id];
+  const isOwner = viewerId === post.author.id;
 
   return {
     ...post,
+    locationLabel: settings?.hideLocation && !isOwner ? undefined : post.locationLabel,
+    counters: {
+      ...post.counters,
+      likes: settings && !settings.showLikeCount && !isOwner ? 0 : post.counters.likes,
+      shares: settings && !settings.showShareCount && !isOwner ? 0 : post.counters.shares,
+    },
     viewerState: {
       liked,
       saved,
@@ -189,6 +264,35 @@ export function hydratePostForViewer(
       canView,
       unavailableReason: canView ? null : 'restricted',
     },
+    settingsSummary: {
+      commentsEnabled: settings?.commentsEnabled ?? true,
+      showLikeCount: settings?.showLikeCount ?? true,
+      showShareCount: settings?.showShareCount ?? true,
+      reuseEnabled: settings?.reuseEnabled ?? false,
+      archivedAt: settings?.archivedAt ?? null,
+      pinnedAt: settings?.pinnedAt ?? null,
+      pinPosition: settings?.pinPosition ?? null,
+      coverMediaId: settings?.coverMediaId ?? post.media[0]?.id ?? null,
+    },
+  };
+}
+
+export function buildPostStudioInsights(post: PostItem): PostStudioInsights {
+  const hasViews = typeof post.counters.views === 'number';
+  return {
+    postId: post.id,
+    views: hasViews ? post.counters.views! : null,
+    uniqueViewers: null,
+    likes: post.counters.likes,
+    comments: post.counters.comments,
+    shares: post.counters.shares,
+    saves: post.counters.saves,
+    watchTimeSec: null,
+    avgWatchDurationSec: null,
+    completionRatePct: null,
+    profileVisits: null,
+    followersGained: null,
+    dataStatus: hasViews ? 'partial' : 'insufficient_data',
   };
 }
 
@@ -267,15 +371,23 @@ export function createServerPost(
   store: ServerStore,
   author: UserProfile,
   params: {
-    kind: 'photo' | 'motion';
+    kind: 'photo' | 'motion' | 'carousel';
     caption: string;
     locationLabel?: string;
     category: InterestCategory;
+    pillar?: StyliqPillar;
     visibility: 'public' | 'followers' | 'private';
     altText: string;
     previewUrl: string;
     aspectRatio: number;
     durationSec?: number;
+    mediaItems?: Array<{
+      previewUrl: string;
+      aspectRatio: number;
+      altText?: string;
+      kind?: 'image' | 'video';
+      durationSec?: number;
+    }>;
   },
 ): PostItem {
   const hashtags = Array.from(
@@ -283,8 +395,53 @@ export function createServerPost(
       (params.caption.match(/#[a-zA-Z0-9_]+/g) ?? []).map((h) => h.slice(1).toLowerCase()),
     ),
   );
+  const nowTs = Date.now();
+  const normalizedMedia =
+    params.mediaItems && params.mediaItems.length > 0
+      ? params.mediaItems.map((item, idx) => {
+          const ratio = item.aspectRatio || params.aspectRatio || 1;
+          const isVideo = item.kind === 'video' || params.kind === 'motion';
+          return {
+            id: `med_${nowTs}_${idx}`,
+            kind: isVideo ? ('video' as const) : ('image' as const),
+            aspectRatio: ratio,
+            width: 900,
+            height: Math.round(900 / ratio),
+            altText: sanitizeText(item.altText || params.altText),
+            previewUrl: item.previewUrl,
+            posterUrl: isVideo ? item.previewUrl : undefined,
+            durationSec: item.durationSec ?? params.durationSec,
+            variants: [],
+            exifStripped: false,
+            signedExpiresAt: null,
+          };
+        })
+      : [
+          {
+            id: `med_${nowTs}`,
+            kind: params.kind === 'motion' ? ('video' as const) : ('image' as const),
+            aspectRatio: params.aspectRatio || 1,
+            width: 900,
+            height: Math.round(900 / (params.aspectRatio || 1)),
+            altText: sanitizeText(params.altText),
+            previewUrl: params.previewUrl,
+            posterUrl: params.kind === 'motion' ? params.previewUrl : undefined,
+            durationSec: params.durationSec,
+            variants: [],
+            exifStripped: false,
+            signedExpiresAt: null,
+          },
+        ];
+
+  const resolvedKind: PostItem['kind'] =
+    params.kind === 'motion'
+      ? 'motion'
+      : normalizedMedia.length > 1
+        ? 'carousel'
+        : 'photo';
+
   const post: PostItem = {
-    id: `post_${Date.now()}`,
+    id: `post_${nowTs}`,
     author: {
       id: author.id,
       username: author.username,
@@ -294,27 +451,13 @@ export function createServerPost(
       city: author.city,
       isVerifiedCreator: author.isVerifiedCreator,
     },
-    kind: params.kind,
+    kind: resolvedKind,
     caption: sanitizeText(params.caption),
     locationLabel: params.locationLabel ? sanitizeText(params.locationLabel) : undefined,
     hashtags,
     category: params.category,
-    media: [
-      {
-        id: `med_${Date.now()}`,
-        kind: params.kind === 'motion' ? 'video' : 'image',
-        aspectRatio: params.aspectRatio || 1,
-        width: 900,
-        height: Math.round(900 / (params.aspectRatio || 1)),
-        altText: sanitizeText(params.altText),
-        previewUrl: params.previewUrl,
-        posterUrl: params.kind === 'motion' ? params.previewUrl : undefined,
-        durationSec: params.durationSec,
-        variants: [],
-        exifStripped: false,
-        signedExpiresAt: null,
-      },
-    ],
+    pillar: params.pillar,
+    media: normalizedMedia,
     visibility: params.visibility,
     contentWarning: null,
     createdAt: new Date().toISOString(),
@@ -323,7 +466,7 @@ export function createServerPost(
       comments: 0,
       saves: 0,
       shares: 0,
-      views: params.kind === 'motion' ? 0 : undefined,
+      views: resolvedKind === 'motion' ? 0 : undefined,
     },
     viewerState: { liked: false, saved: false, hidden: false, canView: true, unavailableReason: null },
     recommendationReason: { code: 'fresh_original', label: 'Published moments ago' },

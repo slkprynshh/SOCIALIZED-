@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Ban, Edit3, Flag, Lock, MapPin, Settings, Share2, VolumeX } from 'lucide-react';
+import { Archive, Ban, Edit3, Flag, Lock, MapPin, Settings, Share2, VolumeX } from 'lucide-react';
 import type { RelationshipState, UserProfile } from '@/contracts';
 import { INTEREST_LABELS, formatCompactCount } from '@/lib/format';
 import { Avatar, Badge, Button } from '@/components/ui/Primitives';
@@ -15,6 +15,7 @@ export function ProfileHeader({
   onBlockToggle,
   onReport,
   onShare,
+  onOpenArchive,
 }: {
   profile: UserProfile;
   relationship: RelationshipState;
@@ -26,6 +27,7 @@ export function ProfileHeader({
   onBlockToggle: () => void;
   onReport: () => void;
   onShare: () => void;
+  onOpenArchive?: () => void;
 }) {
   return (
     <section aria-label="Profile header" className="space-y-5 pb-2">
@@ -112,6 +114,18 @@ export function ProfileHeader({
               <Edit3 className="h-4 w-4" />
               Edit profile
             </Button>
+            {onOpenArchive ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onOpenArchive}
+                className="rounded-full"
+                aria-label="Archived posts"
+              >
+                <Archive className="h-4 w-4" />
+                Archive
+              </Button>
+            ) : null}
             <Link to="/settings">
               <Button variant="ghost" size="sm" className="rounded-full" aria-label="Settings">
                 <Settings className="h-4 w-4" />

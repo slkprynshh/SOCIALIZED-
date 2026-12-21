@@ -5,52 +5,78 @@
  */
 
 :root {
-  /* Premium Light Theme */
-  --bg-canvas: #f7f4ed;
-  --bg-secondary: #f0ede7;
+  /* Luminous Editorial Light Theme */
+  --bg-canvas: #fafafa;
+  --bg-secondary: #ffffff;
   --bg-elevated: #ffffff;
   --bg-card: #ffffff;
   --bg-card-fallback: #ffffff;
-  --bg-subtle: #ebe6dd;
-  --bg-hover: #e2dcd0;
-  --bg-scrim: rgba(18, 18, 18, 0.72);
-  --bg-glass: rgba(247, 244, 237, 0.88);
-  --bg-glass-fallback: #f7f4ed;
+  --bg-subtle: #f3f4f6;
+  --bg-hover: #eaeaea;
+  --bg-scrim: rgba(17, 17, 17, 0.56);
+  --bg-glass: rgba(255, 255, 255, 0.8);
+  --bg-glass-fallback: #ffffff;
 
-  --text-primary: #171717;
-  --text-secondary: #555555;
-  --text-muted: #666666;
-  --text-inverse: #f7f4ed;
+  --text-primary: #111111;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --text-inverse: #ffffff;
 
-  /* Champagne Gold Brand Accent (WCAG AA on light) */
-  --accent-primary: #826234;
-  --accent-primary-hover: #6c5029;
+  /* High-Contrast Editorial Primary Accent (WCAG AA+ on light) */
+  --accent-primary: #111111;
+  --accent-primary-hover: #27272a;
   --accent-highlight: #9b7848;
-  --accent-primary-subtle: rgba(155, 120, 72, 0.12);
-  --accent-fill: #826234;
-  --accent-fill-hover: #6c5029;
+  --accent-primary-subtle: rgba(17, 17, 17, 0.06);
+  --accent-fill: #111111;
+  --accent-fill-hover: #27272a;
   --accent-fill-ink: #ffffff;
-  --accent-secondary: #68785a;
-  --accent-secondary-subtle: #e9eee4;
-  --accent-border-hover: #8a857d;
+  --accent-secondary: #4b5563;
+  --accent-secondary-subtle: #f3f4f6;
+  --accent-border-hover: #d4d4d8;
 
-  /* Restrained Create Control */
-  --create-orb-bg: #171717;
-  --create-orb-ring: rgba(130, 98, 52, 0.45);
-  --create-orb-ink: #f7f4ed;
+  /* Primary Create Control */
+  --create-orb-bg: #111111;
+  --create-orb-ring: rgba(17, 17, 17, 0.14);
+  --create-orb-ink: #ffffff;
   --create-orb-glow: none;
 
   /* Subtle Surface Treatment */
   --ambient-warm-glow: none;
   --ambient-card-edge: none;
 
-  /* Borders */
-  --border-subtle: #ded9d0;
-  --border-strong: #8a857d;
-  --border-focus: #826234;
+  /* Hairline Borders */
+  --border-subtle: #eaeaea;
+  --border-strong: #d4d4d8;
+  --border-focus: #111111;
+
+  /* Shimmer Skeleton */
+  --shimmer-base: #f1f1f3;
+  --shimmer-highlight: #fafafa;
+
+  /* Post Studio — Light Mode Semantic Tokens */
+  --studio-sheet: #ffffff;
+  --studio-card: #f7f7f7;
+  --studio-tile: #f1f1f1;
+  --studio-pressed: #e9e9e9;
+  --studio-ink: #111111;
+  --studio-ink-secondary: #595959;
+  --studio-ink-muted: #6b6b6b;
+  --studio-border: #e5e5e5;
+  --studio-divider: #e4e4e4;
+  --studio-accent: #b39765;
+  --studio-accent-hover: #c5a872;
+  --studio-accent-highlight: #d6b77a;
+  --studio-accent-ink: #111111;
+  --studio-danger: #c62838;
+  --studio-danger-bg: rgba(198, 40, 56, 0.08);
+  --studio-switch-off: #c5c5c5;
+  --studio-switch-thumb: #ffffff;
+  --studio-handle: #d0d0d0;
+  --fc-share-bg: #d6b77a;
+  --fc-share-ink: #111111;
 
   /* Semantic Status */
-  --status-like: #e54865;
+  --status-like: #c81e3a;
   --status-success: #2f7d5b;
   --status-success-bg: #e7f4ee;
   --status-warning: #8a641b;
@@ -163,6 +189,32 @@
   --border-subtle: #303030;
   --border-strong: #666666;
   --border-focus: #b39765;
+
+  /* Shimmer Skeleton */
+  --shimmer-base: #1f1f1f;
+  --shimmer-highlight: #2a2a2a;
+
+  /* Post Studio — Dark Mode Semantic Tokens */
+  --studio-sheet: #101010;
+  --studio-card: #181818;
+  --studio-tile: #202020;
+  --studio-pressed: #292929;
+  --studio-ink: #f7f7f7;
+  --studio-ink-secondary: #b3b3b3;
+  --studio-ink-muted: #8f8f8f;
+  --studio-border: #2a2a2a;
+  --studio-divider: #303030;
+  --studio-accent: #b39765;
+  --studio-accent-hover: #d6b77a;
+  --studio-accent-highlight: #d6b77a;
+  --studio-accent-ink: #101010;
+  --studio-danger: #ff626b;
+  --studio-danger-bg: rgba(255, 98, 107, 0.12);
+  --studio-switch-off: #454545;
+  --studio-switch-thumb: #ffffff;
+  --studio-handle: #454545;
+  --fc-share-bg: #d6b77a;
+  --fc-share-ink: #111111;
 
   /* Semantic Status */
   --status-like: #e54865;

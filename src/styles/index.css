@@ -115,15 +115,38 @@
   animation: heartPop 220ms var(--ease-standard);
 }
 
+@keyframes shimmerSweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-bg {
+  background-color: var(--shimmer-base);
+  background-image: linear-gradient(
+    90deg,
+    var(--shimmer-base) 0%,
+    var(--shimmer-highlight) 50%,
+    var(--shimmer-base) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-heart-pop,
-  .animate-mist-in {
+  .animate-mist-in,
+  .shimmer-bg {
     animation: none;
   }
 }
 
 [data-reduce-motion='true'] .animate-heart-pop,
-[data-reduce-motion='true'] .animate-mist-in {
+[data-reduce-motion='true'] .animate-mist-in,
+[data-reduce-motion='true'] .shimmer-bg {
   animation: none;
 }
 

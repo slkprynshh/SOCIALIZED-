@@ -8,6 +8,7 @@ export function EngagementToolbar({
   commentsCount,
   commentsOpen,
   heartPulse,
+  hideLikeCount = false,
   onLike,
   onComment,
   onShare,
@@ -19,6 +20,7 @@ export function EngagementToolbar({
   commentsCount: number;
   commentsOpen: boolean;
   heartPulse: boolean;
+  hideLikeCount?: boolean;
   onLike: () => void;
   onComment: () => void;
   onShare: () => void;
@@ -43,7 +45,9 @@ export function EngagementToolbar({
               heartPulse ? 'animate-heart-pop' : ''
             }`}
           />
-          <span className="tabular-nums">{formatCompactCount(Math.max(0, likesCount))}</span>
+          {!hideLikeCount ? (
+            <span className="tabular-nums">{formatCompactCount(Math.max(0, likesCount))}</span>
+          ) : null}
         </button>
 
         <button

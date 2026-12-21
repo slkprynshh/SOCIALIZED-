@@ -14,7 +14,7 @@ export function AppHeader({
   const language = useAppStore((s) => s.language);
 
   return (
-    <header className="safe-top flex h-[52px] items-center justify-between gap-3 px-3 sm:px-0">
+    <header className="safe-top flex h-[54px] items-center justify-between gap-3 bg-[var(--bg-secondary)] px-3 md:hidden">
       <BrandWordmark to="/" size="md" onClick={onWordmarkClick} />
 
       <div className="flex items-center gap-1">
@@ -26,6 +26,7 @@ export function AppHeader({
           <Search className="h-[20px] w-[20px] stroke-[1.7]" />
         </NavLink>
 
+        {/* Notification bell shown here only on mobile; desktop/tablet shows it in the sidebar */}
         <NavLink
           to="/notifications"
           aria-label={t(language, 'navNotifications')}
@@ -35,7 +36,7 @@ export function AppHeader({
           {hasUnreadNotifications ? (
             <span
               aria-hidden="true"
-              className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[var(--accent-primary)] ring-2 ring-[var(--bg-canvas)]"
+              className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[var(--status-like)] ring-2 ring-[var(--bg-secondary)]"
             />
           ) : null}
         </NavLink>
