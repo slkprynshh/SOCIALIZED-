@@ -156,7 +156,7 @@ describe('STYLIQ Multi-Account Isolation, Idempotency & Persistence', () => {
           category: 'everyday-life',
           visibility: 'public',
           altText: 'Persistence test image',
-          previewUrl: '/images/malleswaram-morning.jpg',
+          previewUrl: '/images/malleswaram-morning.webp',
           aspectRatio: 0.75,
         });
       expect(created.status).toBe(201);

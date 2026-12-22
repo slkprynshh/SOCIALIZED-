@@ -20,7 +20,7 @@ export function PostSkeleton() {
         </div>
         <div className="shimmer-bg h-6 w-14 rounded-full" />
       </div>
-      <div className="shimmer-bg aspect-[4/5] w-full rounded-xl" />
+      <div className="shimmer-bg aspect-[3/4] w-full rounded-xl" />
       <div className="mt-3.5 flex items-center justify-between">
         <div className="flex gap-2">
           <div className="shimmer-bg h-8 w-16 rounded-full" />

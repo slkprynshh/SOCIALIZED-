@@ -171,7 +171,7 @@ export function HomePage() {
   }, []);
 
   return (
-    <div className="scroll-anchor">
+    <div className="scroll-anchor min-h-[100dvh]">
       <AppHeader hasUnreadNotifications={hasUnread} onWordmarkClick={handleWordmarkClick} />
 
       <CategoryTabs

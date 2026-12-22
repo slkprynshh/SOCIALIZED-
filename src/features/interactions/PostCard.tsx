@@ -249,7 +249,7 @@ export const PostCard = memo(function PostCard({
         className="relative w-full overflow-hidden rounded-xl bg-[var(--shimmer-base)]"
         style={{ aspectRatio: String(activeMedia.aspectRatio || 0.8) }}
       >
-        {!mediaLoaded && !mediaError && !(post.contentWarning && !warningDismissed) ? (
+        {!priority && !mediaLoaded && !mediaError && !(post.contentWarning && !warningDismissed) ? (
           <div aria-hidden="true" className="shimmer-bg absolute inset-0" />
         ) : null}
 
@@ -288,16 +288,20 @@ export const PostCard = memo(function PostCard({
             <img
               src={activeMedia.previewUrl}
               alt={activeMedia.altText || post.caption}
+              width={activeMedia.width || 900}
+              height={activeMedia.height || 1200}
               onLoad={() => setMediaLoaded(true)}
               onError={() => {
                 setMediaError(true);
                 setMediaLoaded(true);
               }}
-              className={`h-full w-full object-cover ${isPortraitPillar ? 'object-top' : 'object-center'} transition-opacity duration-200 ${
-                mediaLoaded ? 'opacity-100' : 'opacity-0'
+              className={`h-full w-full object-cover ${isPortraitPillar ? 'object-top' : 'object-center'} ${
+                priority
+                  ? 'opacity-100'
+                  : `transition-opacity duration-200 ${mediaLoaded ? 'opacity-100' : 'opacity-0'}`
               }`}
               loading={priority ? 'eager' : 'lazy'}
-              decoding="async"
+              decoding={priority ? 'sync' : 'async'}
               fetchPriority={priority ? 'high' : 'auto'}
             />
           </button>
