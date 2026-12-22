@@ -85,9 +85,6 @@ export function assertProductionConfig(envInput = process.env): void {
   ) {
     issues.push('A strong JWT_SECRET (>= 32 chars, non-default) is required in production.');
   }
-  if (!envInput.SUPABASE_URL || !envInput.SUPABASE_ANON_KEY) {
-    issues.push('SUPABASE_URL and SUPABASE_ANON_KEY are required in production.');
-  }
   if (envInput.STORAGE_MODE !== 'r2' && envInput.STORAGE_MODE !== 'cloudinary') {
     issues.push('STORAGE_MODE must be r2 or cloudinary (not local-dev) in production.');
   }
