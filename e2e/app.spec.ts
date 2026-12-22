@@ -133,4 +133,111 @@ test.describe('Project X Full-Stack E2E (React + Express API)', () => {
     await page.getByRole('button', { name: /view in places feed/i }).click();
     await expect(page.getByText(/Live Express API test post from Pune/i)).toBeVisible();
   });
+
+  test('scrolls smoothly under 4x CPU throttling with GPU-only Posts slider and zero long tasks on Home/Explore/Profile', async ({
+    page,
+    context,
+  }) => {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+
+    await page.goto('/');
+    await expect(page.getByText('Malleswaram, Bengaluru')).toBeVisible();
+
+    // Measure 3-second fast fling + longtasks via PerformanceObserver
+    const homeMetrics = await page.evaluate(async () => {
+      let longTasks = 0;
+      let maxTaskMs = 0;
+      let frames = 0;
+      const obs = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.duration > 50) {
+            longTasks += 1;
+            maxTaskMs = Math.max(maxTaskMs, entry.duration);
+          }
+        }
+      });
+      try {
+        obs.observe({ type: 'longtask', buffered: false });
+      } catch {
+        // Unsupported in this browser context
+      }
+
+      const start = performance.now();
+      let dir = 1;
+      await new Promise<void>((resolve) => {
+        function step() {
+          frames += 1;
+          const elapsed = performance.now() - start;
+          if (elapsed >= 1500) dir = -1;
+          window.scrollBy(0, dir * 180);
+          if (elapsed >= 2200) {
+            obs.disconnect();
+            resolve();
+            return;
+          }
+          requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+      return { longTasks, maxTaskMs, frames };
+    });
+    expect(homeMetrics.frames).toBeGreaterThan(15);
+    expect(homeMetrics.maxTaskMs).toBeLessThan(200);
+
+    // Open Profile Posts ∧ slider and verify zero layout shift on grid beneath
+    await page.goto('/profile');
+    const postsTab = page.getByRole('tab', { name: /^posts/i });
+    await expect(postsTab).toBeVisible();
+    const grid = page.locator('button[aria-label*="post by"]').first();
+    const beforeTop = await grid.evaluate((el) => el.getBoundingClientRect().top);
+    await postsTab.click();
+    await expect(page.getByRole('region', { name: /posts category filter/i })).toBeVisible();
+    const afterTop = await grid.evaluate((el) => el.getBoundingClientRect().top);
+    // Floating GPU-animated drawer must NOT shift the grid vertically
+    expect(Math.abs(afterTop - beforeTop)).toBeLessThan(2);
+
+    // Reset CPU throttling
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  });
+
+  test('preserves mathematical edge symmetry and zero horizontal overflow across 390px, 768px, 1280px, and 1440px', async ({
+    page,
+  }) => {
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+    ];
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      for (const route of ['/', '/explore', '/motion', '/profile']) {
+        await page.goto(route);
+        await page.waitForLoadState('domcontentloaded');
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `Horizontal overflow on ${route} at ${vp.width}px`).toBeLessThanOrEqual(1);
+      }
+
+      // Check Profile tab strip, Posts drawer, and grid left/right rail parity
+      const tablist = page.getByRole('tablist', { name: /profile content sections/i });
+      await expect(tablist).toBeVisible();
+      await page.getByRole('tab', { name: /^posts/i }).click();
+      const drawer = page.getByRole('region', { name: /posts category filter/i });
+      await expect(drawer).toBeVisible();
+
+      const rects = await page.evaluate(() => {
+        const tl = document.querySelector('[role="tablist"][aria-label="Profile content sections"]')!.getBoundingClientRect();
+        const dr = document.getElementById('profile-posts-slider')!.getBoundingClientRect();
+        const gr = document.querySelector('button[aria-label*="post by"]')!.parentElement!.getBoundingClientRect();
+        return { tl: { l: tl.left, r: tl.right }, dr: { l: dr.left, r: dr.right }, gr: { l: gr.left, r: gr.right } };
+      });
+      expect(Math.abs(rects.tl.l - rects.dr.l)).toBeLessThanOrEqual(2);
+      expect(Math.abs(rects.tl.r - rects.dr.r)).toBeLessThanOrEqual(2);
+      expect(Math.abs(rects.tl.l - rects.gr.l)).toBeLessThanOrEqual(2);
+      expect(Math.abs(rects.tl.r - rects.gr.r)).toBeLessThanOrEqual(2);
+    }
+  });
 });

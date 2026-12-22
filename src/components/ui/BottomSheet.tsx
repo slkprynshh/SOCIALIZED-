@@ -45,7 +45,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="safe-bottom w-full max-w-md rounded-t-[24px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-md)] sm:rounded-[20px]"
+        className="safe-bottom overscroll-contain-y w-full max-w-md rounded-t-[24px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-md)] sm:rounded-[20px]"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)] sm:hidden" aria-hidden="true" />
         <div className="mb-3 flex items-center justify-between gap-2">

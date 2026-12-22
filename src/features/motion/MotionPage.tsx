@@ -15,6 +15,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { PlaybackSpeed, PostItem, VideoQuality } from '@/contracts';
+import { formatDuration } from '@/lib/format';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Button } from '@/components/ui/Primitives';
@@ -42,6 +43,8 @@ export function MotionPage() {
   const [loopEnabled, setLoopEnabled] = useState(true);
   const [videoQuality, setVideoQuality] = useState<VideoQuality>('auto');
   const [progressSec, setProgressSec] = useState(0);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [posterLoaded, setPosterLoaded] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
   const [heartPulse, setHeartPulse] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -54,6 +57,7 @@ export function MotionPage() {
   const wasPlayingBeforeStudio = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const hlsInstanceRef = useRef<{ destroy: () => void } | null>(null);
 
   const motionQuery = useQuery({
@@ -106,6 +110,23 @@ export function MotionPage() {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Pause video immediately when stage leaves the viewport
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) {
+          setIsPlaying(false);
+          videoRef.current?.pause();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   // Adaptive HLS attachment & resource cleanup
@@ -264,13 +285,23 @@ export function MotionPage() {
   const progressPct = Math.min(100, Math.round((progressSec / Math.max(1, totalSec)) * 100));
   const isFollowingAuthor = followingMap[activeClip.author.id] ?? false;
 
+  const isLandscape = (activeMedia?.aspectRatio ?? 0.5625) > 1.2;
+
   return (
     <div className="relative flex flex-col items-center">
       <h1 className="sr-only">Motion</h1>
 
       {/* Full-Screen Vertical Cinematic Stage */}
-      <div className="relative h-dvh w-full overflow-hidden bg-[#050505] text-white md:h-[calc(100dvh-2rem)] md:rounded-[24px] md:border md:border-[var(--border-subtle)] md:shadow-[var(--shadow-md)]">
-        {/* Video or Poster Media */}
+      <div
+        ref={stageRef}
+        className="vertical-card-touch relative h-dvh w-full overflow-hidden bg-[#050505] text-white md:h-[calc(100dvh-3rem)] md:rounded-2xl md:border md:border-[var(--border-subtle)] md:shadow-[var(--shadow-md)]"
+      >
+        {/* Loading Shimmer Behind Media (never blank frames) */}
+        {!posterLoaded ? (
+          <div aria-hidden="true" className="shimmer-bg absolute inset-0 opacity-25" />
+        ) : null}
+
+        {/* Video or Poster Media (orientation-aware fit) */}
         {activeMedia.hlsUrl ? (
           <video
             ref={videoRef}
@@ -278,24 +309,38 @@ export function MotionPage() {
             muted={isMuted}
             playsInline
             loop={loopEnabled}
-            className="absolute inset-0 h-full w-full object-cover"
+            preload={dataSaver ? 'metadata' : 'auto'}
+            onWaiting={() => setIsBuffering(true)}
+            onCanPlay={() => {
+              setIsBuffering(false);
+              setPosterLoaded(true);
+            }}
+            onPlaying={() => setIsBuffering(false)}
+            className={`absolute inset-0 h-full w-full ${
+              isLandscape ? 'bg-black object-contain' : 'object-cover object-top'
+            }`}
           />
         ) : (
           <img
             src={activeMedia.posterUrl ?? activeMedia.previewUrl}
             alt={activeMedia.altText || activeClip.caption}
-            className="absolute inset-0 h-full w-full object-cover"
+            decoding="async"
+            fetchPriority="high"
+            onLoad={() => setPosterLoaded(true)}
+            className={`absolute inset-0 h-full w-full ${
+              isLandscape ? 'bg-black object-contain' : 'object-cover object-top'
+            }`}
           />
         )}
 
-        {/* Subtle Top & Bottom Readability Gradients (center remains untouched) */}
+        {/* Scrim-Protected Top & Bottom Readability Gradients */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/80 via-black/30 to-transparent"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/90 via-black/45 to-transparent"
         />
 
         {/* Top Circular Controls (Back & Search) */}
@@ -353,7 +398,7 @@ export function MotionPage() {
               type="button"
               aria-label={isPlaying ? 'Pause clip' : 'Play clip'}
               onClick={() => setIsPlaying((p) => !p)}
-              className={`pointer-events-auto inline-flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white backdrop-blur-sm transition-opacity ${
+              className={`pointer-events-auto inline-flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white transition-opacity ${
                 isPlaying ? 'opacity-0 hover:opacity-100 focus-visible:opacity-100' : 'opacity-100'
               }`}
             >
@@ -361,9 +406,22 @@ export function MotionPage() {
             </button>
           )}
 
-          {dataSaver && !isPlaying ? (
-            <span className="mt-2.5 rounded-full bg-black/65 px-3 py-1 text-[11px] font-medium text-white/90">
+          {isBuffering ? (
+            <span
+              role="status"
+              aria-live="polite"
+              className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-white"
+            >
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              Buffering…
+            </span>
+          ) : dataSaver && !isPlaying ? (
+            <span className="mt-2.5 rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-white/95">
               Data Saver paused autoplay · Tap Play
+            </span>
+          ) : !isPlaying ? (
+            <span className="mt-2.5 rounded-full bg-black/70 px-3 py-1 text-[11px] font-medium text-white/90">
+              Paused · {formatDuration(progressSec)} / {formatDuration(totalSec)}
             </span>
           ) : null}
         </div>
@@ -419,12 +477,12 @@ export function MotionPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
               <button
                 type="button"
                 disabled={activeIndex === 0}
                 onClick={() => goToClip(activeIndex - 1)}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/15 bg-black/35 px-3 text-[11px] font-medium text-white/90 disabled:opacity-35"
+                className="inline-flex min-h-[36px] items-center justify-center gap-1 justify-self-start rounded-full border border-white/20 bg-black/55 px-3 text-[11px] font-medium text-white/95 disabled:opacity-35"
               >
                 <ChevronUp className="h-3.5 w-3.5" />
                 Previous clip
@@ -434,16 +492,19 @@ export function MotionPage() {
                 type="button"
                 aria-label={isMuted ? 'Unmute video' : 'Mute video'}
                 onClick={() => setIsMuted((m) => !m)}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-black/35 text-white"
+                className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full border border-white/20 bg-black/60 px-3 text-[11px] font-semibold tabular-nums text-white"
               >
-                {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                <span>
+                  {formatDuration(progressSec)} / {formatDuration(totalSec)}
+                </span>
               </button>
 
               <button
                 type="button"
                 disabled={activeIndex >= clips.length - 1}
                 onClick={() => goToClip(activeIndex + 1)}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/15 bg-black/35 px-3 text-[11px] font-medium text-white/90 disabled:opacity-35"
+                className="inline-flex min-h-[36px] items-center justify-center gap-1 justify-self-end rounded-full border border-white/20 bg-black/55 px-3 text-[11px] font-medium text-white/95 disabled:opacity-35"
               >
                 Next clip
                 <ChevronDown className="h-3.5 w-3.5" />

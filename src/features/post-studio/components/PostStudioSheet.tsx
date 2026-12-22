@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -338,7 +339,7 @@ export function PostStudioSheet({
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-[1px] sm:items-center sm:p-4"
       onClick={(e) => {
@@ -436,7 +437,7 @@ export function PostStudioSheet({
         </div>
 
         {/* Scrollable Sheet Body */}
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
+        <div className="overscroll-contain-y flex-1 overflow-y-auto px-4 pb-4">
           {screen === 'home' ? (
             <div className="space-y-3">
               {/* 2. Post Preview */}
@@ -727,6 +728,7 @@ export function PostStudioSheet({
         onCancel={() => setDeleteOpen(false)}
         onConfirm={() => void handleConfirmDelete()}
       />
-    </div>
+    </div>,
+    document.body,
   );
 }

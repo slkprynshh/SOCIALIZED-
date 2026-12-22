@@ -19,12 +19,21 @@ import {
   type PostItem,
 } from '../../src/contracts/index';
 import { sanitizeText } from '../../src/lib/format';
-import { allowedCorsOrigins, hasR2Credentials, serverEnv } from './config/env';
+import {
+  allowedCorsOrigins,
+  hasCloudinaryCredentials,
+  hasR2Credentials,
+  serverEnv,
+} from './config/env';
 import { checkDbHealth } from './database/pool';
 import { requireActiveAccount } from './policies/authorization';
 import { saveDevStoreFile } from './repositories/storePersistence';
 import { OPENAPI_SPEC } from './openapi';
 import { hashPassword, issueAccessToken, revokeAccessToken, verifyPassword } from './services/auth';
+import {
+  createCloudinarySignedUpload,
+  validateCloudinaryPhotoInput,
+} from './services/cloudinary';
 import { createUploadSession, validateUploadMetadata } from './services/storage';
 import {
   attachViewer,
@@ -93,6 +102,19 @@ export function createApp(customStore?: ServerStore, options: CreateAppOptions =
   app.use(createSimpleRateLimiter(500, 60_000, 'general'));
   app.use(attachViewer(store));
 
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'styliq-api',
+      status: 'ok',
+      phase6MonetizationLocked: true,
+      endpoints: {
+        health: '/api/v1/health',
+        ready: '/api/v1/ready',
+        docs: '/api/v1/docs',
+      },
+    });
+  });
+
   app.get('/api/v1/docs', (_req, res) => {
     res.json(OPENAPI_SPEC);
   });
@@ -111,7 +133,17 @@ export function createApp(customStore?: ServerStore, options: CreateAppOptions =
     res.json({
       status: db.mode === 'postgres' && !db.connected ? 'degraded' : 'ready',
       database: db,
-      storage: { mode: hasR2Credentials ? 'r2' : 'local-dev' },
+      storage: {
+        mode: hasR2Credentials ? 'r2' : 'local-dev',
+        photos: {
+          provider: hasCloudinaryCredentials ? 'cloudinary' : 'local-dev',
+          configured: hasCloudinaryCredentials,
+        },
+        videos: {
+          provider: hasR2Credentials ? 'r2' : 'local-dev',
+          configured: hasR2Credentials,
+        },
+      },
       phase6MonetizationLocked: true,
       timestamp: new Date().toISOString(),
     });
@@ -707,6 +739,41 @@ export function createApp(customStore?: ServerStore, options: CreateAppOptions =
     };
     persist();
     res.json(session);
+  });
+
+  app.post('/api/v1/media/cloudinary-signature', requireAuth, activeGuard, (req, res) => {
+    const viewerId = (req as AuthenticatedRequest).viewerId!;
+    const schema = z
+      .object({
+        mimeType: z.string().min(1),
+        sizeBytes: z.number().positive(),
+        visibility: PostVisibilitySchema.default('public'),
+      })
+      .strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid photo payload' });
+      return;
+    }
+    const check = validateCloudinaryPhotoInput(parsed.data.mimeType, parsed.data.sizeBytes);
+    if (!check.ok) {
+      res.status(400).json({ code: 'INVALID_MEDIA', message: check.message });
+      return;
+    }
+    const signed = createCloudinarySignedUpload({
+      ownerId: viewerId,
+      mimeType: parsed.data.mimeType,
+      sizeBytes: parsed.data.sizeBytes,
+      visibility: parsed.data.visibility,
+    });
+    if (!signed) {
+      res.status(503).json({
+        code: 'STORAGE_NOT_CONFIGURED',
+        message: 'Cloudinary photo storage credentials are not configured on the server.',
+      });
+      return;
+    }
+    res.json(signed);
   });
 
   app.post('/api/v1/media/uploads/:id/complete', requireAuth, activeGuard, (req, res) => {

@@ -106,65 +106,108 @@ export function ProfileHeader({
         </div>
       ) : null}
 
-      {/* Actions */}
-      <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-        {isOwner ? (
-          <>
-            <Button variant="secondary" size="sm" onClick={onEdit} className="rounded-full px-5">
-              <Edit3 className="h-4 w-4" />
-              Edit profile
-            </Button>
-            {onOpenArchive ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onOpenArchive}
-                className="rounded-full"
-                aria-label="Archived posts"
-              >
-                <Archive className="h-4 w-4" />
-                Archive
-              </Button>
-            ) : null}
-            <Link to="/settings">
-              <Button variant="ghost" size="sm" className="rounded-full" aria-label="Settings">
-                <Settings className="h-4 w-4" />
-                Settings
-              </Button>
-            </Link>
-          </>
-        ) : (
-          <>
+      {/* Symmetrical Action Row (CSS Grid with equal-height baselines) */}
+      {isOwner ? (
+        <div className="grid grid-cols-[1fr_1fr_1fr_42px] items-stretch gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onEdit}
+            className="min-h-[42px] w-full justify-center whitespace-nowrap rounded-full px-3 text-[12px] sm:text-[13px]"
+          >
+            <Edit3 className="h-4 w-4 shrink-0" />
+            <span>Edit profile</span>
+          </Button>
+          {onOpenArchive ? (
             <Button
-              variant={relationship.isFollowing ? 'secondary' : 'primary'}
+              variant="secondary"
               size="sm"
-              disabled={relationship.isBlocked}
-              onClick={onFollowToggle}
-              className="rounded-full px-5"
+              onClick={onOpenArchive}
+              className="min-h-[42px] w-full justify-center whitespace-nowrap rounded-full px-3 text-[12px] sm:text-[13px]"
+              aria-label="Archived posts"
             >
-              {relationship.isFollowing
-                ? 'Following'
-                : relationship.hasPendingFollowRequest
-                  ? 'Requested'
-                  : 'Follow'}
+              <Archive className="h-4 w-4 shrink-0" />
+              <span>Archive</span>
             </Button>
-            <Button variant="ghost" size="sm" onClick={onMuteToggle} aria-label="Mute user" className="rounded-full">
-              <VolumeX className="h-4 w-4" />
-              {relationship.isMuted ? 'Unmute' : 'Mute'}
+          ) : (
+            <div aria-hidden="true" />
+          )}
+          <Link to="/settings" className="block w-full">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-[42px] w-full justify-center whitespace-nowrap rounded-full px-3 text-[12px] sm:text-[13px]"
+              aria-label="Settings"
+            >
+              <Settings className="h-4 w-4 shrink-0" />
+              <span>Settings</span>
             </Button>
-            <Button variant="ghost" size="sm" onClick={onBlockToggle} aria-label="Block user" className="rounded-full">
-              <Ban className="h-4 w-4" />
-              {relationship.isBlocked ? 'Unblock' : 'Block'}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onReport} aria-label="Report account" className="rounded-full">
-              <Flag className="h-4 w-4" />
-            </Button>
-          </>
-        )}
-        <Button variant="ghost" size="sm" onClick={onShare} aria-label="Share profile" className="rounded-full">
-          <Share2 className="h-4 w-4" />
-        </Button>
-      </div>
+          </Link>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onShare}
+            aria-label="Share profile"
+            className="min-h-[42px] w-[42px] shrink-0 justify-center rounded-full px-0"
+          >
+            <Share2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-[1fr_1fr_1fr_42px_42px] items-stretch gap-2">
+          <Button
+            variant={relationship.isFollowing ? 'secondary' : 'primary'}
+            size="sm"
+            disabled={relationship.isBlocked}
+            onClick={onFollowToggle}
+            className="min-h-[42px] w-full justify-center whitespace-nowrap rounded-full px-3 text-[12px] sm:text-[13px]"
+          >
+            {relationship.isFollowing
+              ? 'Following'
+              : relationship.hasPendingFollowRequest
+                ? 'Requested'
+                : 'Follow'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onMuteToggle}
+            aria-label="Mute user"
+            className="min-h-[42px] w-full justify-center whitespace-nowrap rounded-full px-3 text-[12px] sm:text-[13px]"
+          >
+            <VolumeX className="h-4 w-4 shrink-0" />
+            <span>{relationship.isMuted ? 'Unmute' : 'Mute'}</span>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onBlockToggle}
+            aria-label="Block user"
+            className="min-h-[42px] w-full justify-center whitespace-nowrap rounded-full px-3 text-[12px] sm:text-[13px]"
+          >
+            <Ban className="h-4 w-4 shrink-0" />
+            <span>{relationship.isBlocked ? 'Unblock' : 'Block'}</span>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onReport}
+            aria-label="Report account"
+            className="min-h-[42px] w-[42px] shrink-0 justify-center rounded-full px-0"
+          >
+            <Flag className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onShare}
+            aria-label="Share profile"
+            className="min-h-[42px] w-[42px] shrink-0 justify-center rounded-full px-0"
+          >
+            <Share2 className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { Plus } from 'lucide-react';
+import type { PostItem, StyliqPillar } from '@/contracts';
 import { t } from '@/lib/i18n';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
@@ -11,6 +13,47 @@ import { EmptyState, ErrorState, PostSkeleton } from '@/components/feedback/Feed
 import { PostCard } from '@/features/interactions/PostCard';
 import { CategoryTabs } from './CategoryTabs';
 import { getPillarLabel, matchesStyliqPillar } from './pillars';
+
+const VIRTUALIZE_THRESHOLD = 30;
+
+function VirtualizedFeedList({ posts }: { posts: PostItem[] }) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const virtualizer = useWindowVirtualizer({
+    count: posts.length,
+    estimateSize: () => 640,
+    overscan: 3,
+    scrollMargin: listRef.current?.offsetTop ?? 0,
+    measureElement: (el) => el.getBoundingClientRect().height,
+  });
+
+  const virtualItems = virtualizer.getVirtualItems();
+
+  return (
+    <div
+      ref={listRef}
+      className="scroll-anchor relative w-full"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualItems.map((virtualRow) => {
+        const post = posts[virtualRow.index]!;
+        return (
+          <div
+            key={post.id}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className="absolute left-0 top-0 w-full pb-5 will-change-transform"
+            style={{
+              transform: `translate3d(0, ${virtualRow.start - virtualizer.options.scrollMargin}px, 0)`,
+            }}
+          >
+            <PostCard post={post} priority={virtualRow.index === 0} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function HomePage() {
   const activeUserId = useAppStore((s) => s.activeUserId);
@@ -45,18 +88,36 @@ export function HomePage() {
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
   });
 
-  // Independent scroll restoration per pillar and Following feed
+  // Independent throttled scroll restoration (avoids synchronous sessionStorage writes per frame)
   const scrollKey = `scroll_styliq_${feedMode}_${activePillar}`;
   useEffect(() => {
     const saved = sessionStorage.getItem(scrollKey);
     if (saved) {
       window.scrollTo(0, Number.parseInt(saved, 10) || 0);
     }
-    const onScroll = () => {
-      sessionStorage.setItem(scrollKey, String(window.scrollY));
+
+    let rafId = 0;
+    let timerId = 0;
+    const persistScroll = () => {
+      sessionStorage.setItem(scrollKey, String(Math.round(window.scrollY)));
     };
+    const onScroll = () => {
+      if (timerId) return;
+      timerId = window.setTimeout(() => {
+        timerId = 0;
+        rafId = window.requestAnimationFrame(persistScroll);
+      }, 150);
+    };
+
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('pagehide', persistScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', persistScroll);
+      if (timerId) window.clearTimeout(timerId);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      persistScroll();
+    };
   }, [scrollKey]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = feedQuery;
@@ -69,47 +130,64 @@ export function HomePage() {
           void fetchNextPage();
         }
       },
-      { rootMargin: '250px' },
+      { rootMargin: '600px 0px' },
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const allLoadedPosts = feedQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const visiblePosts =
-    feedMode === 'following'
-      ? allLoadedPosts
-      : allLoadedPosts.filter((p) => matchesStyliqPillar(p.category, activePillar, p.pillar));
+  const allLoadedPosts = useMemo(
+    () => feedQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [feedQuery.data?.pages],
+  );
+  const visiblePosts = useMemo(
+    () =>
+      feedMode === 'following'
+        ? allLoadedPosts
+        : allLoadedPosts.filter((p) => matchesStyliqPillar(p.category, activePillar, p.pillar)),
+    [activePillar, allLoadedPosts, feedMode],
+  );
 
-  const hasUnread = (notifQuery.data ?? []).some((n) => !n.read);
+  const hasUnread = useMemo(
+    () => (notifQuery.data ?? []).some((n) => !n.read),
+    [notifQuery.data],
+  );
   const activePillarLabel = getPillarLabel(activePillar);
 
+  const handleSelectPillar = useCallback(
+    (pillar: StyliqPillar) => {
+      setFeedMode('for-you');
+      setActivePillar(pillar);
+    },
+    [setActivePillar, setFeedMode],
+  );
+
+  const handleToggleFollowing = useCallback(() => {
+    setFeedMode(feedMode === 'following' ? 'for-you' : 'following');
+  }, [feedMode, setFeedMode]);
+
+  const handleWordmarkClick = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   return (
-    <div>
-      <AppHeader
-        hasUnreadNotifications={hasUnread}
-        onWordmarkClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-      />
+    <div className="scroll-anchor">
+      <AppHeader hasUnreadNotifications={hasUnread} onWordmarkClick={handleWordmarkClick} />
 
       <CategoryTabs
         activePillar={activePillar}
         feedMode={feedMode}
-        onSelectPillar={(pillar) => {
-          setFeedMode('for-you');
-          setActivePillar(pillar);
-        }}
-        onToggleFollowing={() => {
-          setFeedMode(feedMode === 'following' ? 'for-you' : 'following');
-        }}
+        onSelectPillar={handleSelectPillar}
+        onToggleFollowing={handleToggleFollowing}
       />
 
       {feedQuery.isLoading ? (
-        <div className="space-y-5 px-3 pt-5 sm:px-0">
+        <div className="space-y-5 pt-5">
           <PostSkeleton />
           <PostSkeleton />
         </div>
       ) : feedQuery.isError ? (
-        <div className="px-3 pt-5 sm:px-0">
+        <div className="pt-5">
           <ErrorState
             title={t(language, 'feedErrorTitle')}
             message={
@@ -121,7 +199,7 @@ export function HomePage() {
           />
         </div>
       ) : visiblePosts.length === 0 ? (
-        <div className="space-y-4 px-3 pt-6 sm:px-0">
+        <div className="space-y-4 pt-6">
           <EmptyState
             title={
               feedMode === 'following'
@@ -163,12 +241,18 @@ export function HomePage() {
           />
         </div>
       ) : (
-        <div className="space-y-5 px-3 pt-5 sm:px-0">
-          {visiblePosts.map((post) => (
-            <PostCard key={post.id} post={post} />
-          ))}
+        <div className="pt-5">
+          {visiblePosts.length > VIRTUALIZE_THRESHOLD ? (
+            <VirtualizedFeedList posts={visiblePosts} />
+          ) : (
+            <div className="space-y-5">
+              {visiblePosts.map((post, index) => (
+                <PostCard key={post.id} post={post} priority={index === 0} />
+              ))}
+            </div>
+          )}
 
-          <div ref={loadMoreRef} className="pb-6 pt-2 text-center">
+          <div ref={loadMoreRef} className="pb-6 pt-5 text-center">
             {feedQuery.isFetchingNextPage ? (
               <PostSkeleton />
             ) : feedQuery.hasNextPage ? (

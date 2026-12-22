@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, ChevronDown, Film, Grid, Lock, Plus, X } from 'lucide-react';
@@ -42,18 +42,30 @@ export function ProfilePage() {
 
   const activeCategory = parsePillarParam(searchParams.get('category'));
 
-  function setCategoryFilter(next: StyliqPillar | null) {
-    const params = new URLSearchParams(searchParams);
-    if (next) {
-      params.set('category', next);
-    } else {
-      params.delete('category');
-    }
-    setSearchParams(params, { replace: true });
-    if (activeTab === 'saved') {
-      setActiveTab('posts');
-    }
-  }
+  const setCategoryFilter = useCallback(
+    (next: StyliqPillar | null) => {
+      const params = new URLSearchParams(searchParams);
+      if (next) {
+        params.set('category', next);
+      } else {
+        params.delete('category');
+      }
+      setSearchParams(params, { replace: true });
+      if (activeTab === 'saved') {
+        setActiveTab('posts');
+      }
+    },
+    [activeTab, searchParams, setSearchParams],
+  );
+
+  const handleCloseSlider = useCallback(() => {
+    setSliderOpen(false);
+    postsTriggerRef.current?.focus();
+  }, []);
+
+  const handleSelectPost = useCallback((post: PostItem) => {
+    setSelectedPost(post);
+  }, []);
 
   const currentUserQuery = useQuery({
     queryKey: ['me', activeUserId],
@@ -237,7 +249,7 @@ export function ProfilePage() {
         />
       ) : (
         <>
-          <div ref={tabContainerRef} className="space-y-2">
+          <div ref={tabContainerRef} className="relative space-y-2">
             {/* Profile Tab Bar with Prominent Interactive Posts ▾ Trigger */}
             <div
               role="tablist"
@@ -323,15 +335,12 @@ export function ProfilePage() {
             {/* Expandable Category Slider */}
             <PostsFilterSlider
               open={sliderOpen}
-              onClose={() => {
-                setSliderOpen(false);
-                postsTriggerRef.current?.focus();
-              }}
+              onClose={handleCloseSlider}
               containerRef={tabContainerRef}
               activeCategory={activeCategory}
               totalCount={posts.length}
               categoryCounts={categoryCounts}
-              onSelectCategory={(pillar) => setCategoryFilter(pillar)}
+              onSelectCategory={setCategoryFilter}
             />
 
             {/* Compact active filter summary pill when slider is collapsed */}
@@ -397,7 +406,7 @@ export function ProfilePage() {
               }
             />
           ) : (
-            <MediaGrid posts={displayedPosts} onSelectPost={setSelectedPost} />
+            <MediaGrid posts={displayedPosts} onSelectPost={handleSelectPost} />
           )}
         </>
       )}

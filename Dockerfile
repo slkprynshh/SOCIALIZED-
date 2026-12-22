@@ -1,25 +1,23 @@
+# STYLIQ Express 5 API — Cloud Run Container (asia-south1)
 FROM node:20-alpine AS base
 WORKDIR /app
 
+# Install production + build dependencies (tsx runs TypeScript server cleanly)
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --omit=dev && npm install --no-save tsx
 
-COPY . .
+# Copy backend source & shared contracts/types
+COPY tsconfig.json ./
+COPY src/contracts ./src/contracts
+COPY src/lib ./src/lib
+COPY src/services/mock/mockData.ts ./src/services/mock/mockData.ts
+COPY server ./server
 
-RUN npm run build
-
-FROM node:20-alpine AS runner
-WORKDIR /app
 ENV NODE_ENV=production
+ENV PORT=8080
+EXPOSE 8080
 
-COPY --from=base /app/package.json /app/package-lock.json ./
-COPY --from=base /app/node_modules ./node_modules
-COPY --from=base /app/server ./server
-COPY --from=base /app/src/contracts ./src/contracts
-COPY --from=base /app/src/lib ./src/lib
-COPY --from=base /app/src/services/mock ./src/services/mock
-
-EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD wget -qO- http://localhost:4000/api/v1/health || exit 1
+# Non-root user for container hardening
+USER node
 
 CMD ["npx", "tsx", "server/src/index.ts"]

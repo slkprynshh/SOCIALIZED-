@@ -55,7 +55,7 @@ export function SearchHeader({
 
       {/* Horizontal Interest Categories */}
       <div
-        className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5"
+        className="horizontal-track no-scrollbar flex gap-2 overflow-x-auto pb-0.5"
         role="group"
         aria-label="Interest categories"
       >

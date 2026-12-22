@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { hasSupabaseAuth, isProduction } from './config/env';
+import { hasFirebaseAuth, hasSupabaseAuth, isProduction } from './config/env';
 import { verifyAccessToken } from './services/auth';
+import { verifyFirebaseIdToken } from './services/firebaseAuth';
 import { verifySupabaseAccessToken } from './services/supabase';
 import { logger } from './utils/logger';
 import type { ServerStore } from './store';
@@ -61,8 +62,17 @@ export function attachViewer(store: ServerStore) {
     if (authHeader?.startsWith('Bearer ')) {
       const token = authHeader.slice('Bearer '.length).trim();
 
-      // 1. Real Supabase Auth verification when configured
-      if (hasSupabaseAuth) {
+      // 1a. Real Firebase Auth ID token verification (RS256) when configured
+      if (hasFirebaseAuth) {
+        const fb = await verifyFirebaseIdToken(token);
+        if (fb) {
+          viewerId = fb.userId;
+          viewerRole = fb.role;
+        }
+      }
+
+      // 1b. Real Supabase Auth verification when configured
+      if (!viewerId && hasSupabaseAuth) {
         const supa = await verifySupabaseAccessToken(token);
         if (supa) {
           viewerId = supa.userId;

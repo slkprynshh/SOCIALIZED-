@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -221,7 +222,7 @@ export function MotionControlsSheet({
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
       onClick={(e) => {
@@ -310,7 +311,7 @@ export function MotionControlsSheet({
           </div>
         ) : null}
 
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
+        <div className="overscroll-contain-y flex-1 overflow-y-auto px-4 pb-4">
           {screen === 'main' ? (
             <div className="space-y-3.5">
               {/* 2. Audio Discovery Card */}
@@ -612,6 +613,7 @@ export function MotionControlsSheet({
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

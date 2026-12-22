@@ -84,6 +84,42 @@
   scrollbar-width: none;
 }
 
+/* Scroll containment & compositor helpers */
+.feed-card-contain {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
+  contain: layout style;
+}
+
+.grid-tile-contain {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+  contain: layout style;
+}
+
+.horizontal-track {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pinch-zoom;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+
+.horizontal-track > * {
+  scroll-snap-align: start;
+}
+
+.vertical-card-touch {
+  touch-action: pan-y pinch-zoom;
+}
+
+.overscroll-contain-y {
+  overscroll-behavior-y: contain;
+}
+
+.scroll-anchor {
+  overflow-anchor: auto;
+}
+
 @keyframes mistFadeRise {
   from {
     opacity: 0;

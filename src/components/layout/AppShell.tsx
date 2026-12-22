@@ -104,7 +104,7 @@ export function AppShell() {
         </header>
       ) : null}
 
-      <div className="mx-auto flex max-w-7xl">
+      <div className="mx-auto flex max-w-[1280px]">
         {/* Adaptive Tablet Rail & Desktop Sidebar (pure white elevated surface) */}
         <aside
           aria-label="Primary navigation"
@@ -194,19 +194,19 @@ export function AppShell() {
           </div>
         </aside>
 
-        {/* Centered Primary Content */}
+        {/* Centered Primary Content — single gutter cadence across all routes */}
         <main
           id="main-content"
           tabIndex={-1}
           className={`min-w-0 flex-1 ${
             isMotionRoute
-              ? 'px-0 pb-0 md:px-6 md:py-4'
+              ? 'px-0 pb-0 md:px-6 md:py-6 lg:px-8'
               : isHomeRoute
-                ? 'px-0 pb-24 pt-0 sm:px-4 md:pb-12 md:pt-0 lg:px-8'
-                : 'px-4 pb-24 pt-3 sm:px-6 md:pb-12 md:pt-6 lg:px-8'
+                ? 'px-4 pb-24 pt-0 sm:px-6 md:pb-12 md:pt-0 lg:px-8'
+                : 'px-4 pb-24 pt-4 sm:px-6 md:pb-12 md:pt-6 lg:px-8'
           }`}
         >
-          <div className={isMotionRoute ? 'mx-auto max-w-md md:max-w-lg' : 'mx-auto max-w-[580px]'}>
+          <div className={isMotionRoute ? 'mx-auto w-full max-w-[460px]' : 'mx-auto w-full max-w-[680px]'}>
             <Outlet />
           </div>
         </main>

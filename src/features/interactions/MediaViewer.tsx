@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { MediaAsset } from '@/contracts';
 
@@ -44,7 +45,7 @@ export function MediaViewer({
   if (!open || media.length === 0) return null;
   const current = media[index] ?? media[0]!;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -116,6 +117,7 @@ export function MediaViewer({
           </button>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

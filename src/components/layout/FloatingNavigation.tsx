@@ -21,7 +21,7 @@ export function FloatingNavigation() {
       aria-label="Mobile bottom navigation"
       className="safe-bottom glass-surface fixed inset-x-0 bottom-0 z-[var(--z-nav)] border-t border-[var(--border-subtle)] md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-5 items-center px-1 pt-1">
+      <div className="mx-auto grid max-w-[680px] grid-cols-5 items-center px-4 pt-1">
         <NavLink
           to="/"
           end

@@ -1,7 +1,8 @@
+import { memo } from 'react';
 import { Bookmark, Heart, MessageCircle, Send } from 'lucide-react';
 import { formatCompactCount } from '@/lib/format';
 
-export function EngagementToolbar({
+export const EngagementToolbar = memo(function EngagementToolbar({
   liked,
   saved,
   likesCount,
@@ -28,6 +29,7 @@ export function EngagementToolbar({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
+      {/* Left Engagement Cluster: Like & Comment */}
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -60,7 +62,10 @@ export function EngagementToolbar({
           <MessageCircle className="h-[21px] w-[21px] stroke-[1.65]" />
           <span className="tabular-nums">{formatCompactCount(commentsCount)}</span>
         </button>
+      </div>
 
+      {/* Right Utility Cluster: Share & Save */}
+      <div className="flex items-center gap-0.5">
         <button
           type="button"
           aria-label="Share post"
@@ -69,21 +74,21 @@ export function EngagementToolbar({
         >
           <Send className="h-[19px] w-[19px] stroke-[1.65]" />
         </button>
-      </div>
 
-      <button
-        type="button"
-        aria-pressed={saved}
-        aria-label={saved ? 'Remove from saved' : 'Save post'}
-        onClick={onSave}
-        className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center transition-colors active:scale-95 ${
-          saved
-            ? 'text-[var(--accent-primary)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-        }`}
-      >
-        <Bookmark className={`h-[21px] w-[21px] stroke-[1.65] ${saved ? 'fill-current' : ''}`} />
-      </button>
+        <button
+          type="button"
+          aria-pressed={saved}
+          aria-label={saved ? 'Remove from saved' : 'Save post'}
+          onClick={onSave}
+          className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center transition-colors active:scale-95 ${
+            saved
+              ? 'text-[var(--accent-primary)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Bookmark className={`h-[21px] w-[21px] stroke-[1.65] ${saved ? 'fill-current' : ''}`} />
+        </button>
+      </div>
     </div>
   );
-}
+});

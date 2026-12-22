@@ -4,12 +4,24 @@ const EnvSchema = z.object({
   VITE_API_BASE_URL: z.string().optional().default(''),
   VITE_APP_NAME: z.string().min(1).default('Project X'),
   VITE_ENV: z.enum(['development', 'staging', 'production']).default('development'),
+  VITE_FIREBASE_API_KEY: z.string().optional().default(''),
+  VITE_FIREBASE_AUTH_DOMAIN: z.string().optional().default(''),
+  VITE_FIREBASE_PROJECT_ID: z.string().optional().default(''),
+  VITE_FIREBASE_STORAGE_BUCKET: z.string().optional().default(''),
+  VITE_FIREBASE_MESSAGING_SENDER_ID: z.string().optional().default(''),
+  VITE_FIREBASE_APP_ID: z.string().optional().default(''),
 });
 
 const parsed = EnvSchema.safeParse({
   VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
   VITE_APP_NAME: import.meta.env.VITE_APP_NAME,
   VITE_ENV: import.meta.env.VITE_ENV,
+  VITE_FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY,
+  VITE_FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  VITE_FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  VITE_FIREBASE_STORAGE_BUCKET: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  VITE_FIREBASE_MESSAGING_SENDER_ID: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  VITE_FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID,
 });
 
 export const env = parsed.success
@@ -18,9 +30,22 @@ export const env = parsed.success
       VITE_API_BASE_URL: '',
       VITE_APP_NAME: 'Project X',
       VITE_ENV: 'development' as const,
+      VITE_FIREBASE_API_KEY: '',
+      VITE_FIREBASE_AUTH_DOMAIN: '',
+      VITE_FIREBASE_PROJECT_ID: '',
+      VITE_FIREBASE_STORAGE_BUCKET: '',
+      VITE_FIREBASE_MESSAGING_SENDER_ID: '',
+      VITE_FIREBASE_APP_ID: '',
     };
 
 export const isMockBackend = env.VITE_API_BASE_URL.trim().length === 0;
+
+export const hasFirebaseWebConfig = Boolean(
+  env.VITE_FIREBASE_API_KEY.trim() &&
+    env.VITE_FIREBASE_AUTH_DOMAIN.trim() &&
+    env.VITE_FIREBASE_PROJECT_ID.trim() &&
+    env.VITE_FIREBASE_APP_ID.trim(),
+);
 
 export const PERFORMANCE_BUDGETS = {
   COLD_START_MS: 2000,

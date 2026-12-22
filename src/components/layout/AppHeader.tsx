@@ -14,7 +14,7 @@ export function AppHeader({
   const language = useAppStore((s) => s.language);
 
   return (
-    <header className="safe-top flex h-[54px] items-center justify-between gap-3 bg-[var(--bg-secondary)] px-3 md:hidden">
+    <header className="safe-top -mx-4 flex h-[54px] items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 sm:-mx-6 sm:px-6 md:hidden">
       <BrandWordmark to="/" size="md" onClick={onWordmarkClick} />
 
       <div className="flex items-center gap-1">

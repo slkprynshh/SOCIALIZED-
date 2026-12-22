@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -11,7 +11,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import type { PostItem, StyliqPillar } from '@/contracts';
-import { formatRelativeTime } from '@/lib/format';
+import { formatDuration, formatRelativeTime } from '@/lib/format';
+import { getPostPillar } from '@/features/home/pillars';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Avatar, Button } from '@/components/ui/Primitives';
@@ -21,8 +22,9 @@ import { CategoryMenuButton } from './CategoryMenuButton';
 import { EngagementToolbar } from './EngagementToolbar';
 import { MediaViewer } from './MediaViewer';
 
-export function PostCard({
+export const PostCard = memo(function PostCard({
   post,
+  priority = false,
   onMutatePost,
   onFilterCategory,
   onCategoryChanged,
@@ -30,6 +32,7 @@ export function PostCard({
   onPostUpdated,
 }: {
   post: PostItem;
+  priority?: boolean;
   onMutatePost?: () => void;
   onFilterCategory?: (pillar: StyliqPillar | null) => void;
   onCategoryChanged?: (nextPillar: StyliqPillar) => void;
@@ -73,25 +76,19 @@ export function PostCard({
     enabled: commentsOpen,
   });
 
-  if (!post.viewerState.canView || post.viewerState.unavailableReason) {
-    return (
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-sm text-[var(--text-secondary)]">
-        <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-          <ShieldAlert className="h-4 w-4 text-[var(--text-muted)]" />
-          <span>Post unavailable</span>
-        </div>
-        <p className="mt-1 text-xs">
-          This post is private, restricted, or removed by its creator.
-        </p>
-      </div>
-    );
-  }
+  // Preload adjacent carousel frames without mounting hidden full-res DOM nodes
+  useEffect(() => {
+    if (post.media.length <= 1 || typeof Image === 'undefined') return;
+    const neighbors = [post.media[slideIndex - 1], post.media[slideIndex + 1]].filter(Boolean);
+    for (const item of neighbors) {
+      if (!item?.previewUrl) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = item.previewUrl;
+    }
+  }, [post.media, slideIndex]);
 
-  const activeMedia = post.media[slideIndex] ?? post.media[0]!;
-  const isLongCaption = post.caption.length > 110;
-  const isOwner = activeUserId === post.author.id;
-
-  async function handleLike() {
+  const handleLike = useCallback(async () => {
     const nextLiked = !liked;
     setOptimisticLiked(nextLiked);
     if (nextLiked) {
@@ -107,9 +104,9 @@ export function PostCard({
       setOptimisticLiked(null);
       pushToast('error', 'Could not update like. Reverted.');
     }
-  }
+  }, [liked, onMutatePost, post.id, pushToast, queryClient]);
 
-  async function handleSave() {
+  const handleSave = useCallback(async () => {
     const nextSaved = !saved;
     setOptimisticSaved(nextSaved);
     try {
@@ -123,9 +120,9 @@ export function PostCard({
       setOptimisticSaved(null);
       pushToast('error', 'Could not update save state.');
     }
-  }
+  }, [onMutatePost, post.id, pushToast, queryClient, saved]);
 
-  async function handleShare() {
+  const handleShare = useCallback(async () => {
     try {
       const shareUrl = `${window.location.origin}/u/${post.author.username}#${post.id}`;
       if (navigator.share) {
@@ -139,7 +136,30 @@ export function PostCard({
     } catch {
       // Share sheet cancelled
     }
+  }, [post.author.displayName, post.author.username, post.id, pushToast, queryClient]);
+
+  const handleToggleComments = useCallback(() => {
+    setCommentsOpen((o) => !o);
+  }, []);
+
+  if (!post.viewerState.canView || post.viewerState.unavailableReason) {
+    return (
+      <div className="feed-card-contain rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-sm text-[var(--text-secondary)]">
+        <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+          <ShieldAlert className="h-4 w-4 text-[var(--text-muted)]" />
+          <span>Post unavailable</span>
+        </div>
+        <p className="mt-1 text-xs">
+          This post is private, restricted, or removed by its creator.
+        </p>
+      </div>
+    );
   }
+
+  const activeMedia = post.media[slideIndex] ?? post.media[0]!;
+  const isLongCaption = post.caption.length > 110;
+  const isOwner = activeUserId === post.author.id;
+  const isPortraitPillar = getPostPillar(post) === 'people';
 
   async function handleAddComment(e: React.FormEvent) {
     e.preventDefault();
@@ -164,7 +184,7 @@ export function PostCard({
   return (
     <article
       aria-label={`Post by ${post.author.displayName}`}
-      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-[var(--accent-border-hover)]"
+      className="feed-card-contain vertical-card-touch rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-[var(--accent-border-hover)]"
     >
       {/* Clean Creator Header */}
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -273,10 +293,12 @@ export function PostCard({
                 setMediaError(true);
                 setMediaLoaded(true);
               }}
-              className={`h-full w-full object-cover transition-opacity duration-300 ${
+              className={`h-full w-full object-cover ${isPortraitPillar ? 'object-top' : 'object-center'} transition-opacity duration-200 ${
                 mediaLoaded ? 'opacity-100' : 'opacity-0'
               }`}
-              loading="lazy"
+              loading={priority ? 'eager' : 'lazy'}
+              decoding="async"
+              fetchPriority={priority ? 'high' : 'auto'}
             />
           </button>
         )}
@@ -284,15 +306,15 @@ export function PostCard({
         {post.kind === 'motion' ? (
           <Link
             to="/motion"
-            className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md transition hover:bg-black/75"
+            className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm transition hover:bg-black/80"
           >
-            Motion · {activeMedia.durationSec ?? 25}s
+            <span>Motion · {formatDuration(activeMedia.durationSec ?? 25)}</span>
           </Link>
         ) : null}
 
         {post.media.length > 1 ? (
           <>
-            <div className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-white backdrop-blur-md">
+            <div className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 text-[11px] font-semibold tabular-nums tracking-wide text-white backdrop-blur-sm">
               {slideIndex + 1}/{post.media.length}
             </div>
             {slideIndex > 0 ? (
@@ -300,7 +322,7 @@ export function PostCard({
                 type="button"
                 aria-label="Previous image"
                 onClick={() => changeSlide(Math.max(0, slideIndex - 1))}
-                className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+                className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white backdrop-blur-sm transition-transform hover:bg-black/80 active:scale-95"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -310,7 +332,7 @@ export function PostCard({
                 type="button"
                 aria-label="Next image"
                 onClick={() => changeSlide(Math.min(post.media.length - 1, slideIndex + 1))}
-                className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition hover:bg-black/75 active:scale-95"
+                className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white backdrop-blur-sm transition-transform hover:bg-black/80 active:scale-95"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -330,7 +352,7 @@ export function PostCard({
           heartPulse={heartPulse}
           hideLikeCount={!isOwner && post.settingsSummary?.showLikeCount === false}
           onLike={handleLike}
-          onComment={() => setCommentsOpen((o) => !o)}
+          onComment={handleToggleComments}
           onShare={handleShare}
           onSave={handleSave}
         />
@@ -426,4 +448,4 @@ export function PostCard({
       )}
     </article>
   );
-}
+});

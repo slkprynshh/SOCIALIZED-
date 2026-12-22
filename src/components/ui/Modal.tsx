@@ -45,7 +45,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-md)] sm:max-w-lg sm:rounded-[var(--radius-lg)]"
+        className="overscroll-contain-y max-h-[90dvh] w-full overflow-y-auto rounded-t-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-md)] sm:max-w-lg sm:rounded-[var(--radius-lg)]"
       >
         <div className="mb-4 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">
