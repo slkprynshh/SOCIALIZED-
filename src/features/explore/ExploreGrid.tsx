@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Film } from 'lucide-react';
 import type { PostItem } from '@/contracts';
-import { formatDuration } from '@/lib/format';
+import { buildLocalSrcSet, formatDuration } from '@/lib/format';
 import { getPillarLabel, getPostPillar } from '@/features/home/pillars';
 
 const ExploreTile = memo(function ExploreTile({
@@ -31,6 +31,8 @@ const ExploreTile = memo(function ExploreTile({
     >
       <img
         src={media.previewUrl}
+        srcSet={buildLocalSrcSet(media.previewUrl)}
+        sizes={isLead ? '(max-width: 640px) 100vw, 440px' : '(max-width: 640px) 50vw, 220px'}
         alt={media.altText || post.caption}
         loading={index < 3 ? 'eager' : 'lazy'}
         decoding="async"

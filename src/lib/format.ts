@@ -40,6 +40,27 @@ export function formatDuration(seconds: number | null | undefined): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
+const LOCAL_WEBP_VARIANTS: Record<string, { fullWidth: number; widths: number[] }> = {
+  '/images/ahmedabad-pol-dusk.webp': { fullWidth: 1152, widths: [480, 800] },
+  '/images/chand-baori-dawn.webp': { fullWidth: 1024, widths: [480, 800] },
+  '/images/grwm-handloom.webp': { fullWidth: 675, widths: [480] },
+  '/images/jaipur-pottery.webp': { fullWidth: 675, widths: [480] },
+  '/images/malleswaram-morning.webp': { fullWidth: 864, widths: [480, 800] },
+  '/images/marine-drive-monsoon.webp': { fullWidth: 675, widths: [480] },
+  '/images/people-ahmedabad-portrait.webp': { fullWidth: 864, widths: [480, 800] },
+  '/images/people-bengaluru-coffee.webp': { fullWidth: 864, widths: [480, 800] },
+  '/images/stepwell-gallery.webp': { fullWidth: 1024, widths: [480, 800] },
+};
+
+export function buildLocalSrcSet(url: string): string | undefined {
+  const meta = LOCAL_WEBP_VARIANTS[url];
+  if (!meta) return undefined;
+  const base = url.slice(0, -5);
+  const parts = meta.widths.map((w) => `${base}-${w}w.webp ${w}w`);
+  parts.push(`${url} ${meta.fullWidth}w`);
+  return parts.join(', ');
+}
+
 export function calculateAgeYears(dobIso: string): number {
   const dob = new Date(dobIso);
   if (Number.isNaN(dob.getTime())) return 0;

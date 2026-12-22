@@ -62,12 +62,14 @@ export default defineConfig({
   build: {
     target: 'es2022',
     minify: 'esbuild',
+    cssMinify: true,
     sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-query': ['@tanstack/react-query', 'zustand', 'zod'],
+          'vendor-icons': ['lucide-react'],
         },
       },
     },

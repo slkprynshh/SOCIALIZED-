@@ -252,7 +252,7 @@ export function HomePage() {
             </div>
           )}
 
-          <div ref={loadMoreRef} className="pb-6 pt-5 text-center">
+          <div ref={loadMoreRef} className="min-h-[60px] pb-6 pt-5 text-center">
             {feedQuery.isFetchingNextPage ? (
               <PostSkeleton />
             ) : feedQuery.hasNextPage ? (

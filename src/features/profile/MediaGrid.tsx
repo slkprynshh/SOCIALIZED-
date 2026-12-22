@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Film, Layers, Pin } from 'lucide-react';
 import type { PostItem } from '@/contracts';
-import { formatDuration } from '@/lib/format';
+import { buildLocalSrcSet, formatDuration } from '@/lib/format';
 import { getPillarLabel, getPostPillar } from '@/features/home/pillars';
 
 const MediaGridTile = memo(function MediaGridTile({
@@ -27,6 +27,8 @@ const MediaGridTile = memo(function MediaGridTile({
     >
       <img
         src={media.previewUrl}
+        srcSet={buildLocalSrcSet(media.previewUrl)}
+        sizes="(max-width: 640px) 33vw, 220px"
         alt={media.altText || post.caption}
         loading={index < 6 ? 'eager' : 'lazy'}
         decoding="async"

@@ -11,7 +11,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import type { PostItem, StyliqPillar } from '@/contracts';
-import { formatDuration, formatRelativeTime } from '@/lib/format';
+import { buildLocalSrcSet, formatDuration, formatRelativeTime } from '@/lib/format';
 import { getPostPillar } from '@/features/home/pillars';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
@@ -184,7 +184,9 @@ export const PostCard = memo(function PostCard({
   return (
     <article
       aria-label={`Post by ${post.author.displayName}`}
-      className="feed-card-contain vertical-card-touch rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-[var(--accent-border-hover)]"
+      className={`${
+        priority ? '' : 'feed-card-contain '
+      }vertical-card-touch rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-[var(--accent-border-hover)]`}
     >
       {/* Clean Creator Header */}
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -287,6 +289,8 @@ export const PostCard = memo(function PostCard({
           >
             <img
               src={activeMedia.previewUrl}
+              srcSet={buildLocalSrcSet(activeMedia.previewUrl)}
+              sizes="(max-width: 640px) calc(100vw - 32px), 648px"
               alt={activeMedia.altText || post.caption}
               width={activeMedia.width || 900}
               height={activeMedia.height || 1200}

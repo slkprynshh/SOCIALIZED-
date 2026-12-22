@@ -97,6 +97,8 @@ test.describe('Project X Full-Stack E2E (React + Express API)', () => {
     const themeSelect = page.getByLabel(/appearance/i);
     await themeSelect.selectOption('dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    // Wait for 150ms color transition on sidebar Create CTA to settle before sampling contrast
+    await page.waitForTimeout(250);
 
     await page.addScriptTag({ path: axePath });
     const darkAxe = await page.evaluate(async () => {
