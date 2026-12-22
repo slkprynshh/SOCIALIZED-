@@ -20,12 +20,9 @@ const ServerEnvSchema = z.object({
   SUPABASE_URL: z.string().optional().default(''),
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
-  FIREBASE_PROJECT_ID: z.string().optional().default(''),
-  FIREBASE_STORAGE_BUCKET: z.string().optional().default(''),
-  GOOGLE_APPLICATION_CREDENTIALS: z.string().optional().default(''),
   MAX_IMAGE_UPLOAD_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   MAX_VIDEO_UPLOAD_BYTES: z.coerce.number().int().positive().default(80 * 1024 * 1024),
-  STORAGE_MODE: z.enum(['local-dev', 'r2', 'firebase']).default('local-dev'),
+  STORAGE_MODE: z.enum(['local-dev', 'r2']).default('local-dev'),
   R2_ENDPOINT: z.string().optional().default(''),
   R2_BUCKET: z.string().optional().default(''),
   R2_ACCESS_KEY_ID: z.string().optional().default(''),
@@ -46,9 +43,6 @@ export const hasPostgres = serverEnv.DATABASE_URL.trim().length > 0;
 export const hasSupabaseAuth = Boolean(
   serverEnv.SUPABASE_URL.trim() && serverEnv.SUPABASE_ANON_KEY.trim(),
 );
-export const hasFirebaseAuth = Boolean(serverEnv.FIREBASE_PROJECT_ID.trim());
-export const hasFirebaseStorage =
-  serverEnv.STORAGE_MODE === 'firebase' && Boolean(serverEnv.FIREBASE_STORAGE_BUCKET.trim());
 export const hasR2Credentials =
   serverEnv.STORAGE_MODE === 'r2' &&
   Boolean(
@@ -91,16 +85,11 @@ export function assertProductionConfig(envInput = process.env): void {
   ) {
     issues.push('A strong JWT_SECRET (>= 32 chars, non-default) is required in production.');
   }
-  const hasProdAuth =
-    Boolean(envInput.SUPABASE_URL && envInput.SUPABASE_ANON_KEY) ||
-    Boolean(envInput.FIREBASE_PROJECT_ID && envInput.FIREBASE_PROJECT_ID.trim());
-  if (!hasProdAuth) {
-    issues.push(
-      'An approved identity provider is required in production (FIREBASE_PROJECT_ID or SUPABASE_URL + SUPABASE_ANON_KEY).',
-    );
+  if (!envInput.SUPABASE_URL || !envInput.SUPABASE_ANON_KEY) {
+    issues.push('SUPABASE_URL and SUPABASE_ANON_KEY are required in production.');
   }
-  if (envInput.STORAGE_MODE !== 'r2' && envInput.STORAGE_MODE !== 'firebase') {
-    issues.push('STORAGE_MODE must be r2 or firebase (not local-dev) in production.');
+  if (envInput.STORAGE_MODE !== 'r2') {
+    issues.push('STORAGE_MODE must be r2 (not local-dev) in production.');
   }
 
   if (issues.length > 0) {

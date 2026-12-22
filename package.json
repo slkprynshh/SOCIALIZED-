@@ -15,8 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "firebase:emulators": "npx -y firebase-tools@latest emulators:start --only auth,storage,hosting",
-    "deploy:hosting": "npm run build && npx -y firebase-tools@latest deploy --only hosting,storage",
+    "build:vps": "tsc -b && vite build",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
