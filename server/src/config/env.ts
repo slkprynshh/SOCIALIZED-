@@ -22,7 +22,7 @@ const ServerEnvSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
   MAX_IMAGE_UPLOAD_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   MAX_VIDEO_UPLOAD_BYTES: z.coerce.number().int().positive().default(80 * 1024 * 1024),
-  STORAGE_MODE: z.enum(['local-dev', 'r2']).default('local-dev'),
+  STORAGE_MODE: z.enum(['local-dev', 'r2', 'cloudinary']).default('local-dev'),
   R2_ENDPOINT: z.string().optional().default(''),
   R2_BUCKET: z.string().optional().default(''),
   R2_ACCESS_KEY_ID: z.string().optional().default(''),
@@ -88,8 +88,18 @@ export function assertProductionConfig(envInput = process.env): void {
   if (!envInput.SUPABASE_URL || !envInput.SUPABASE_ANON_KEY) {
     issues.push('SUPABASE_URL and SUPABASE_ANON_KEY are required in production.');
   }
-  if (envInput.STORAGE_MODE !== 'r2') {
-    issues.push('STORAGE_MODE must be r2 (not local-dev) in production.');
+  if (envInput.STORAGE_MODE !== 'r2' && envInput.STORAGE_MODE !== 'cloudinary') {
+    issues.push('STORAGE_MODE must be r2 or cloudinary (not local-dev) in production.');
+  }
+  if (
+    envInput.STORAGE_MODE === 'cloudinary' &&
+    (!envInput.CLOUDINARY_CLOUD_NAME ||
+      !envInput.CLOUDINARY_API_KEY ||
+      !envInput.CLOUDINARY_API_SECRET)
+  ) {
+    issues.push(
+      'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET are required when STORAGE_MODE=cloudinary.',
+    );
   }
 
   if (issues.length > 0) {

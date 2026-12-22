@@ -32,7 +32,7 @@ import { OPENAPI_SPEC } from './openapi';
 import { hashPassword, issueAccessToken, revokeAccessToken, verifyPassword } from './services/auth';
 import {
   createCloudinarySignedUpload,
-  validateCloudinaryPhotoInput,
+  validateCloudinaryMediaInput,
 } from './services/cloudinary';
 import { createUploadSession, validateUploadMetadata } from './services/storage';
 import {
@@ -130,18 +130,28 @@ export function createApp(customStore?: ServerStore, options: CreateAppOptions =
 
   app.get('/api/v1/ready', async (_req, res) => {
     const db = await checkDbHealth();
+    const videoProvider = hasR2Credentials
+      ? 'r2'
+      : serverEnv.STORAGE_MODE === 'cloudinary' && hasCloudinaryCredentials
+        ? 'cloudinary'
+        : 'local-dev';
     res.json({
       status: db.mode === 'postgres' && !db.connected ? 'degraded' : 'ready',
       database: db,
       storage: {
-        mode: hasR2Credentials ? 'r2' : 'local-dev',
+        mode:
+          serverEnv.STORAGE_MODE === 'cloudinary' && hasCloudinaryCredentials
+            ? 'cloudinary'
+            : hasR2Credentials
+              ? 'r2'
+              : 'local-dev',
         photos: {
           provider: hasCloudinaryCredentials ? 'cloudinary' : 'local-dev',
           configured: hasCloudinaryCredentials,
         },
         videos: {
-          provider: hasR2Credentials ? 'r2' : 'local-dev',
-          configured: hasR2Credentials,
+          provider: videoProvider,
+          configured: videoProvider !== 'local-dev',
         },
       },
       phase6MonetizationLocked: true,
@@ -755,7 +765,7 @@ export function createApp(customStore?: ServerStore, options: CreateAppOptions =
       res.status(400).json({ message: parsed.error.issues[0]?.message ?? 'Invalid photo payload' });
       return;
     }
-    const check = validateCloudinaryPhotoInput(parsed.data.mimeType, parsed.data.sizeBytes);
+    const check = validateCloudinaryMediaInput(parsed.data.mimeType, parsed.data.sizeBytes);
     if (!check.ok) {
       res.status(400).json({ code: 'INVALID_MEDIA', message: check.message });
       return;

@@ -4,6 +4,7 @@ import { createApp } from '../src/app';
 import {
   buildCloudinaryDeliveryUrl,
   createCloudinarySignedUpload,
+  validateCloudinaryMediaInput,
   validateCloudinaryPhotoInput,
 } from '../src/services/cloudinary';
 
@@ -26,11 +27,36 @@ describe('Cloudinary Authentic Photo Service & Root API Status', () => {
     expect(res.body.storage.videos).toBeDefined();
   });
 
-  it('rejects video MIME types and oversized files for Cloudinary photo uploads', () => {
+  it('validates photo vs video MIME types and size limits for Cloudinary', () => {
     expect(validateCloudinaryPhotoInput('video/mp4', 1024).ok).toBe(false);
     expect(validateCloudinaryPhotoInput('image/jpeg', 25 * 1024 * 1024).ok).toBe(false);
     expect(validateCloudinaryPhotoInput('image/jpeg', 500_000).ok).toBe(true);
     expect(validateCloudinaryPhotoInput('image/webp', 500_000).ok).toBe(true);
+    expect(validateCloudinaryMediaInput('video/mp4', 25 * 1024 * 1024)).toEqual({
+      ok: true,
+      resourceType: 'video',
+    });
+  });
+
+  it('signs authentic video uploads to /video/upload when requested', () => {
+    const signedVid = createCloudinarySignedUpload(
+      {
+        ownerId: 'usr_aarav',
+        mimeType: 'video/mp4',
+        sizeBytes: 12_000_000,
+        visibility: 'public',
+        nowSec: 1700000000,
+      },
+      {
+        cloudName: 'demo-cloud',
+        apiKey: 'demo-key',
+        apiSecret: 'demo-secret',
+      },
+    );
+    expect(signedVid).not.toBeNull();
+    expect(signedVid!.resourceType).toBe('video');
+    expect(signedVid!.uploadUrl).toBe('https://api.cloudinary.com/v1_1/demo-cloud/video/upload');
+    expect(signedVid!.allowedFormats).toBe('mp4,webm,mov');
   });
 
   it('signs authentic upload params scoped to owner with authenticated delivery for private posts', () => {

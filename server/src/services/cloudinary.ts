@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { serverEnv } from '../config/env';
 
 const ALLOWED_PHOTO_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_VIDEO_MIME = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
 
 export interface CloudinaryConfig {
   cloudName: string;
@@ -17,7 +18,7 @@ export interface CloudinarySignedUploadParams {
   signature: string;
   folder: string;
   publicId: string;
-  resourceType: 'image';
+  resourceType: 'image' | 'video';
   type: 'upload' | 'authenticated';
   allowedFormats: string;
   overwrite: false;
@@ -31,23 +32,40 @@ function resolveCloudinaryConfig(override?: Partial<CloudinaryConfig>): Cloudina
   return { cloudName, apiKey, apiSecret };
 }
 
+export function validateCloudinaryMediaInput(
+  mimeType: string,
+  sizeBytes: number,
+): { ok: true; resourceType: 'image' | 'video' } | { ok: false; message: string } {
+  const normalized = mimeType.toLowerCase().trim();
+  const isImage = ALLOWED_PHOTO_MIME.has(normalized);
+  const isVideo = ALLOWED_VIDEO_MIME.has(normalized);
+  if (!isImage && !isVideo) {
+    return {
+      ok: false,
+      message: 'Unsupported media type. Allowed: JPEG, PNG, WebP, MP4, WebM, MOV.',
+    };
+  }
+  const maxBytes = isVideo ? serverEnv.MAX_VIDEO_UPLOAD_BYTES : serverEnv.MAX_IMAGE_UPLOAD_BYTES;
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > maxBytes) {
+    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    return {
+      ok: false,
+      message: `Media size must be between 1 byte and ${maxMb} MB.`,
+    };
+  }
+  return { ok: true, resourceType: isVideo ? 'video' : 'image' };
+}
+
 export function validateCloudinaryPhotoInput(
   mimeType: string,
   sizeBytes: number,
 ): { ok: true } | { ok: false; message: string } {
-  const normalized = mimeType.toLowerCase().trim();
-  if (!ALLOWED_PHOTO_MIME.has(normalized)) {
+  const check = validateCloudinaryMediaInput(mimeType, sizeBytes);
+  if (!check.ok) return check;
+  if (check.resourceType !== 'image') {
     return {
       ok: false,
-      message:
-        'Cloudinary accepts authentic photos only (JPEG, PNG, WebP). Upload videos via Cloudflare R2.',
-    };
-  }
-  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > serverEnv.MAX_IMAGE_UPLOAD_BYTES) {
-    const maxMb = Math.round(serverEnv.MAX_IMAGE_UPLOAD_BYTES / (1024 * 1024));
-    return {
-      ok: false,
-      message: `Photo size must be between 1 byte and ${maxMb} MB.`,
+      message: 'Photo endpoint accepts images only (JPEG, PNG, WebP).',
     };
   }
   return { ok: true };
@@ -72,18 +90,19 @@ export function createCloudinarySignedUpload(
   const config = resolveCloudinaryConfig(configOverride);
   if (!config) return null;
 
-  const check = validateCloudinaryPhotoInput(params.mimeType, params.sizeBytes);
+  const check = validateCloudinaryMediaInput(params.mimeType, params.sizeBytes);
   if (!check.ok) {
     throw new Error(check.message);
   }
 
+  const resourceType = check.resourceType;
   const safeOwner = params.ownerId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'user';
   const folder = `styliq/users/${safeOwner}`;
-  const publicId = `img_${crypto.randomBytes(12).toString('hex')}`;
+  const publicId = `${resourceType === 'video' ? 'vid' : 'img'}_${crypto.randomBytes(12).toString('hex')}`;
   const timestamp = params.nowSec ?? Math.floor(Date.now() / 1000);
   const type: 'upload' | 'authenticated' =
     params.visibility === 'public' ? 'upload' : 'authenticated';
-  const allowedFormats = 'jpg,jpeg,png,webp';
+  const allowedFormats = resourceType === 'video' ? 'mp4,webm,mov' : 'jpg,jpeg,png,webp';
 
   // Cloudinary signature expects alphabetically sorted key=value pairs joined by "&" + apiSecret
   const toSign = [
@@ -100,14 +119,14 @@ export function createCloudinarySignedUpload(
     .digest('hex');
 
   return {
-    uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/image/upload`,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/${resourceType}/upload`,
     cloudName: config.cloudName,
     apiKey: config.apiKey,
     timestamp,
     signature,
     folder,
     publicId,
-    resourceType: 'image',
+    resourceType,
     type,
     allowedFormats,
     overwrite: false,
