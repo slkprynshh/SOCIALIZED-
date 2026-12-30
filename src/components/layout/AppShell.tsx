@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BarChart3,
@@ -15,7 +15,9 @@ import { t, type TranslationKey } from '@/lib/i18n';
 import { useAppStore } from '@/stores/appStore';
 import { OfflineBanner, ToastRegion } from '@/components/feedback/FeedbackStates';
 import { FloatingNavigation } from '@/components/layout/FloatingNavigation';
-import { CreatePostModal } from '@/features/create/CreatePostModal';
+const CreatePostModal = lazy(() =>
+  import('@/features/create/CreatePostModal').then((m) => ({ default: m.CreatePostModal })),
+);
 
 interface NavItem {
   to: string;
@@ -45,7 +47,7 @@ export function AppShell() {
   const isMotionRoute = location.pathname.startsWith('/motion');
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-dvh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <a
         href="#main-content"
         className="sr-only-focusable fixed left-3 top-3 z-[var(--z-toast)] rounded-[var(--radius-md)] bg-[var(--accent-fill)] px-4 py-2 text-sm font-semibold text-[var(--accent-fill-ink)]"
@@ -215,7 +217,11 @@ export function AppShell() {
       {/* Floating Bottom Navigation (Mobile — hidden during immersive Motion playback) */}
       {!isMotionRoute ? <FloatingNavigation /> : null}
 
-      <CreatePostModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} />
+      {createModalOpen ? (
+        <Suspense fallback={null}>
+          <CreatePostModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} />
+        </Suspense>
+      ) : null}
 
       <ToastRegion />
     </div>

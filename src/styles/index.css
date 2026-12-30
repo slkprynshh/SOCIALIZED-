@@ -53,17 +53,19 @@
   border-color: var(--accent-border-hover);
 }
 
-@supports (backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px)) {
-  .glass-surface {
-    background-color: var(--bg-glass);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
-  }
+@media (min-width: 768px) {
+  @supports (backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px)) {
+    .glass-surface {
+      background-color: var(--bg-glass);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
 
-  .rain-glass-card {
-    background-color: var(--bg-card);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    .rain-glass-card {
+      background-color: var(--bg-card);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -11,16 +11,27 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import type { PostItem, StyliqPillar } from '@/contracts';
-import { buildLocalSrcSet, formatDuration, formatRelativeTime } from '@/lib/format';
+import { buildLocalSrcSet, formatDuration, formatRelativeTime, optimizeMediaUrl } from '@/lib/format';
 import { getPostPillar } from '@/features/home/pillars';
 import { projectXService } from '@/services/projectXService';
 import { useAppStore } from '@/stores/appStore';
 import { Avatar, Button } from '@/components/ui/Primitives';
-import { PostStudioSheet } from '@/features/post-studio/components/PostStudioSheet';
-import { FeedControlsSheet } from '@/features/feed-controls/components/FeedControlsSheet';
 import { CategoryMenuButton } from './CategoryMenuButton';
 import { EngagementToolbar } from './EngagementToolbar';
-import { MediaViewer } from './MediaViewer';
+
+const PostStudioSheet = lazy(() =>
+  import('@/features/post-studio/components/PostStudioSheet').then((m) => ({
+    default: m.PostStudioSheet,
+  })),
+);
+const FeedControlsSheet = lazy(() =>
+  import('@/features/feed-controls/components/FeedControlsSheet').then((m) => ({
+    default: m.FeedControlsSheet,
+  })),
+);
+const MediaViewer = lazy(() =>
+  import('./MediaViewer').then((m) => ({ default: m.MediaViewer })),
+);
 
 export const PostCard = memo(function PostCard({
   post,
@@ -76,15 +87,15 @@ export const PostCard = memo(function PostCard({
     enabled: commentsOpen,
   });
 
-  // Preload adjacent carousel frames without mounting hidden full-res DOM nodes
-  useEffect(() => {
+  // Preload adjacent carousel frames only on user intent (hover/pointerDown/focus)
+  const preloadAdjacentSlides = useCallback(() => {
     if (post.media.length <= 1 || typeof Image === 'undefined') return;
     const neighbors = [post.media[slideIndex - 1], post.media[slideIndex + 1]].filter(Boolean);
     for (const item of neighbors) {
       if (!item?.previewUrl) continue;
       const img = new Image();
       img.decoding = 'async';
-      img.src = item.previewUrl;
+      img.src = optimizeMediaUrl(item.previewUrl);
     }
   }, [post.media, slideIndex]);
 
@@ -248,6 +259,9 @@ export const PostCard = memo(function PostCard({
 
       {/* Rounded Media Container with Shimmer Loading & Dark Glass Carousel Controls */}
       <div
+        onMouseEnter={preloadAdjacentSlides}
+        onPointerDown={preloadAdjacentSlides}
+        onFocus={preloadAdjacentSlides}
         className="relative w-full overflow-hidden rounded-xl bg-[var(--shimmer-base)]"
         style={{ aspectRatio: String(activeMedia.aspectRatio || 0.8) }}
       >
@@ -288,7 +302,7 @@ export const PostCard = memo(function PostCard({
             className="block h-full w-full cursor-zoom-in p-0"
           >
             <img
-              src={activeMedia.previewUrl}
+              src={optimizeMediaUrl(activeMedia.previewUrl)}
               srcSet={buildLocalSrcSet(activeMedia.previewUrl)}
               sizes="(max-width: 640px) calc(100vw - 32px), 648px"
               alt={activeMedia.altText || post.caption}
@@ -429,31 +443,40 @@ export const PostCard = memo(function PostCard({
       </div>
 
       {/* Immersive Media Viewer */}
-      <MediaViewer
-        open={viewerOpen}
-        media={post.media}
-        initialIndex={slideIndex}
-        authorUsername={post.author.username}
-        onClose={() => setViewerOpen(false)}
-      />
+      {viewerOpen ? (
+        <Suspense fallback={null}>
+          <MediaViewer
+            open={viewerOpen}
+            media={post.media}
+            initialIndex={slideIndex}
+            authorUsername={post.author.username}
+            onClose={() => setViewerOpen(false)}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Post Studio (Owner-only) vs Feed Controls (Viewer) */}
-      {isOwner ? (
-        <PostStudioSheet
-          open={studioOpen}
-          post={post}
-          onClose={() => setStudioOpen(false)}
-          onPostUpdated={onPostUpdated}
-          onPostDeleted={onPostDeleted}
-        />
-      ) : (
-        <FeedControlsSheet
-          open={controlsOpen}
-          post={post}
-          onClose={() => setControlsOpen(false)}
-          onPostSavedChange={(nextSaved) => setOptimisticSaved(nextSaved)}
-        />
-      )}
+      {isOwner && studioOpen ? (
+        <Suspense fallback={null}>
+          <PostStudioSheet
+            open={studioOpen}
+            post={post}
+            onClose={() => setStudioOpen(false)}
+            onPostUpdated={onPostUpdated}
+            onPostDeleted={onPostDeleted}
+          />
+        </Suspense>
+      ) : null}
+      {!isOwner && controlsOpen ? (
+        <Suspense fallback={null}>
+          <FeedControlsSheet
+            open={controlsOpen}
+            post={post}
+            onClose={() => setControlsOpen(false)}
+            onPostSavedChange={(nextSaved) => setOptimisticSaved(nextSaved)}
+          />
+        </Suspense>
+      ) : null}
     </article>
   );
 });

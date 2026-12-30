@@ -52,13 +52,31 @@ const LOCAL_WEBP_VARIANTS: Record<string, { fullWidth: number; widths: number[] 
   '/images/stepwell-gallery.webp': { fullWidth: 1024, widths: [480, 800] },
 };
 
+export function optimizeMediaUrl(url: string, width = 800): string {
+  if (!url.includes('res.cloudinary.com') || !url.includes('/image/upload/')) {
+    return url;
+  }
+  const [prefix, rest] = url.split('/image/upload/');
+  if (!rest || rest.startsWith('f_auto') || rest.startsWith('q_auto')) {
+    return url;
+  }
+  return `${prefix}/image/upload/f_auto,q_auto,w_${width},c_limit/${rest}`;
+}
+
 export function buildLocalSrcSet(url: string): string | undefined {
   const meta = LOCAL_WEBP_VARIANTS[url];
-  if (!meta) return undefined;
-  const base = url.slice(0, -5);
-  const parts = meta.widths.map((w) => `${base}-${w}w.webp ${w}w`);
-  parts.push(`${url} ${meta.fullWidth}w`);
-  return parts.join(', ');
+  if (meta) {
+    const base = url.slice(0, -5);
+    const parts = meta.widths.map((w) => `${base}-${w}w.webp ${w}w`);
+    parts.push(`${url} ${meta.fullWidth}w`);
+    return parts.join(', ');
+  }
+  if (url.includes('res.cloudinary.com') && url.includes('/image/upload/')) {
+    return [480, 800, 1200]
+      .map((w) => `${optimizeMediaUrl(url, w)} ${w}w`)
+      .join(', ');
+  }
+  return undefined;
 }
 
 export function calculateAgeYears(dobIso: string): number {

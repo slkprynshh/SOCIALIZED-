@@ -21,7 +21,7 @@ export function FloatingNavigation() {
       aria-label="Mobile bottom navigation"
       className="safe-bottom glass-surface fixed inset-x-0 bottom-0 z-[var(--z-nav)] border-t border-[var(--border-subtle)] md:hidden"
     >
-      <div className="mx-auto grid max-w-[680px] grid-cols-5 items-center px-4 pt-1">
+      <div className="mx-auto grid max-w-[680px] grid-cols-5 items-center px-2 pt-1">
         <NavLink
           to="/"
           end
@@ -35,7 +35,7 @@ export function FloatingNavigation() {
           {({ isActive }) => (
             <>
               <Home className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span>{t(language, 'navHome')}</span>
+              <span className="max-w-full truncate">{t(language, 'navHome')}</span>
             </>
           )}
         </NavLink>
@@ -44,7 +44,7 @@ export function FloatingNavigation() {
           {({ isActive }) => (
             <>
               <Compass className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span>{t(language, 'navExplore')}</span>
+              <span className="max-w-full truncate">{t(language, 'navExplore')}</span>
             </>
           )}
         </NavLink>
@@ -61,7 +61,7 @@ export function FloatingNavigation() {
           {({ isActive }) => (
             <>
               <Film className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span>{t(language, 'navMotion')}</span>
+              <span className="max-w-full truncate">{t(language, 'navMotion')}</span>
             </>
           )}
         </NavLink>
@@ -70,7 +70,7 @@ export function FloatingNavigation() {
           {({ isActive }) => (
             <>
               <User className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span>{t(language, 'navProfile')}</span>
+              <span className="max-w-full truncate">{t(language, 'navProfile')}</span>
             </>
           )}
         </NavLink>
