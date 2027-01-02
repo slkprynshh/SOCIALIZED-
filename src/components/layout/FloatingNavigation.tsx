@@ -1,8 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { Compass, Film, Home, User } from 'lucide-react';
 import { t } from '@/lib/i18n';
 import { useAppStore } from '@/stores/appStore';
 import { CreateButton } from '@/components/ui/CreateButton';
+import { PRIMARY_NAV } from '@/components/layout/navConfig';
 
 export function FloatingNavigation() {
   const language = useAppStore((s) => s.language);
@@ -21,33 +21,30 @@ export function FloatingNavigation() {
       aria-label="Mobile bottom navigation"
       className="safe-bottom glass-surface fixed inset-x-0 bottom-0 z-[var(--z-nav)] border-t border-[var(--border-subtle)] md:hidden"
     >
-      <div className="mx-auto grid max-w-[680px] grid-cols-5 items-center px-2 pt-1">
-        <NavLink
-          to="/"
-          end
-          onClick={() => {
-            if (location.pathname === '/') {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }}
-          className={linkClass}
-        >
-          {({ isActive }) => (
-            <>
-              <Home className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span className="max-w-full truncate">{t(language, 'navHome')}</span>
-            </>
-          )}
-        </NavLink>
-
-        <NavLink to="/explore" className={linkClass}>
-          {({ isActive }) => (
-            <>
-              <Compass className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span className="max-w-full truncate">{t(language, 'navExplore')}</span>
-            </>
-          )}
-        </NavLink>
+      <div className="mx-auto grid max-w-[680px] grid-cols-6 items-center px-1.5 pt-1">
+        {PRIMARY_NAV.slice(0, 2).map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              onClick={() => {
+                if (item.to === '/' && location.pathname === '/') {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className={linkClass}
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon className={`h-[20px] w-[20px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
+                  <span className="max-w-full truncate">{item.label}</span>
+                </>
+              )}
+            </NavLink>
+          );
+        })}
 
         <div className="flex min-h-[52px] flex-col items-center justify-center">
           <CreateButton
@@ -57,23 +54,19 @@ export function FloatingNavigation() {
           />
         </div>
 
-        <NavLink to="/motion" className={linkClass}>
-          {({ isActive }) => (
-            <>
-              <Film className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span className="max-w-full truncate">{t(language, 'navMotion')}</span>
-            </>
-          )}
-        </NavLink>
-
-        <NavLink to="/profile" className={linkClass}>
-          {({ isActive }) => (
-            <>
-              <User className={`h-[21px] w-[21px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-              <span className="max-w-full truncate">{t(language, 'navProfile')}</span>
-            </>
-          )}
-        </NavLink>
+        {PRIMARY_NAV.slice(2).map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink key={item.to} to={item.to} className={linkClass}>
+              {({ isActive }) => (
+                <>
+                  <Icon className={`h-[20px] w-[20px] ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
+                  <span className="max-w-full truncate">{item.label}</span>
+                </>
+              )}
+            </NavLink>
+          );
+        })}
       </div>
     </nav>
   );

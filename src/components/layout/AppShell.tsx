@@ -3,13 +3,10 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
-  Compass,
-  Film,
-  Home,
   Plus,
   Settings,
-  User,
 } from 'lucide-react';
+import { PRIMARY_NAV } from '@/components/layout/navConfig';
 import { isMockBackend } from '@/config/env';
 import { t, type TranslationKey } from '@/lib/i18n';
 import { useAppStore } from '@/stores/appStore';
@@ -19,20 +16,7 @@ const CreatePostModal = lazy(() =>
   import('@/features/create/CreatePostModal').then((m) => ({ default: m.CreatePostModal })),
 );
 
-interface NavItem {
-  to: string;
-  labelKey: TranslationKey;
-  icon: React.ComponentType<{ className?: string }>;
-}
-
-const PRIMARY_NAV: NavItem[] = [
-  { to: '/', labelKey: 'navHome', icon: Home },
-  { to: '/explore', labelKey: 'navExplore', icon: Compass },
-  { to: '/motion', labelKey: 'navMotion', icon: Film },
-  { to: '/profile', labelKey: 'navProfile', icon: User },
-];
-
-const SECONDARY_NAV: NavItem[] = [
+const SECONDARY_NAV: { to: string; labelKey: TranslationKey; icon: React.ComponentType<{ className?: string }> }[] = [
   { to: '/notifications', labelKey: 'navNotifications', icon: Bell },
   { to: '/insights', labelKey: 'navInsights', icon: BarChart3 },
   { to: '/settings', labelKey: 'navSettings', icon: Settings },
@@ -133,7 +117,7 @@ export function AppShell() {
             <nav aria-label="Primary sections" className="space-y-1">
               {PRIMARY_NAV.map((item) => {
                 const Icon = item.icon;
-                const label = t(language, item.labelKey);
+                const label = item.label;
                 return (
                   <NavLink
                     key={item.to}
