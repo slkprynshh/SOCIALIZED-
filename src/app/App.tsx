@@ -10,12 +10,7 @@ const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ de
 const ExplorePage = lazy(() =>
   import('@/features/explore/ExplorePage').then((m) => ({ default: m.ExplorePage })),
 );
-const CreatePage = lazy(() =>
-  import('@/features/create/CreatePage').then((m) => ({ default: m.CreatePage })),
-);
-const MotionPage = lazy(() =>
-  import('@/features/motion/MotionPage').then((m) => ({ default: m.MotionPage })),
-);
+const AuthPage = lazy(() => import('@/features/auth/AuthPage').then((m) => ({ default: m.AuthPage })));
 const ProfilePage = lazy(() =>
   import('@/features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -32,13 +27,6 @@ const NotificationsPage = lazy(() =>
 );
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
-const InsightsPage = lazy(() =>
-  import('@/features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })),
-);
-const AuthPage = lazy(() => import('@/features/auth/AuthPage').then((m) => ({ default: m.AuthPage })));
-const OnboardingPage = lazy(() =>
-  import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
 );
 
 const queryClient = new QueryClient({
@@ -101,21 +89,17 @@ export function AppRoutes() {
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
-        <Route path="/onboarding" element={<OnboardingPage />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/explore" element={<Navigate to="/discover" replace />} />
           <Route path="/discover" element={<ExplorePage />} />
           <Route path="/spaces" element={<SpacesPage />} />
           <Route path="/connect" element={<ConnectPage />} />
-          <Route path="/create" element={<CreatePage />} />
-          <Route path="/motion" element={<MotionPage />} />
           <Route path="/profile" element={<Navigate to="/me" replace />} />
           <Route path="/me" element={<ProfilePage />} />
           <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/insights" element={<InsightsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -161,24 +161,51 @@ export function ProfilePage() {
   const activeCategoryLabel = activeCategory ? getPillarLabel(activeCategory) : null;
 
   async function handleFollowToggle() {
-    if (!activeUserId) return;
-    await projectXService.toggleFollow(activeUserId, profile.id);
-    await queryClient.invalidateQueries({ queryKey: ['profile'] });
-    await queryClient.invalidateQueries({ queryKey: ['feed'] });
+    if (!activeUserId) {
+      pushToast('info', 'Please sign in to follow accounts.');
+      return;
+    }
+    try {
+      const result = await projectXService.toggleFollow(activeUserId, profile.id);
+      const nextMsg = result.hasPendingFollowRequest
+        ? `Follow request sent to @${profile.username}`
+        : result.isFollowing
+          ? `Following @${profile.username}`
+          : `Unfollowed @${profile.username}`;
+      pushToast('info', nextMsg);
+      await queryClient.invalidateQueries({ queryKey: ['profile'] });
+      await queryClient.invalidateQueries({ queryKey: ['feed'] });
+    } catch {
+      pushToast('error', 'Could not update follow status. Please try again.');
+    }
   }
 
   async function handleBlockToggle() {
-    if (!activeUserId) return;
-    const blocked = await projectXService.toggleBlock(activeUserId, profile.id);
-    pushToast('info', blocked ? `Blocked @${profile.username}` : `Unblocked @${profile.username}`);
-    await queryClient.invalidateQueries();
+    if (!activeUserId) {
+      pushToast('info', 'Please sign in to block accounts.');
+      return;
+    }
+    try {
+      const blocked = await projectXService.toggleBlock(activeUserId, profile.id);
+      pushToast('info', blocked ? `Blocked @${profile.username}` : `Unblocked @${profile.username}`);
+      await queryClient.invalidateQueries();
+    } catch {
+      pushToast('error', 'Could not update block status. Please try again.');
+    }
   }
 
   async function handleMuteToggle() {
-    if (!activeUserId) return;
-    const muted = await projectXService.toggleMute(activeUserId, profile.id);
-    pushToast('info', muted ? `Muted @${profile.username}` : `Unmuted @${profile.username}`);
-    await queryClient.invalidateQueries();
+    if (!activeUserId) {
+      pushToast('info', 'Please sign in to mute accounts.');
+      return;
+    }
+    try {
+      const muted = await projectXService.toggleMute(activeUserId, profile.id);
+      pushToast('info', muted ? `Muted @${profile.username}` : `Unmuted @${profile.username}`);
+      await queryClient.invalidateQueries();
+    } catch {
+      pushToast('error', 'Could not update mute status. Please try again.');
+    }
   }
 
   async function handleSaveProfile(e: React.FormEvent) {

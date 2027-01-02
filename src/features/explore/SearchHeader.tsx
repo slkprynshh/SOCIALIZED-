@@ -23,8 +23,8 @@ export function SearchHeader({
 }) {
   return (
     <div className="space-y-4">
-      <h1 className="text-[24px] font-semibold tracking-tight text-[var(--text-primary)]">
-        Explore
+      <h1 className="text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">
+        Discover
       </h1>
 
       {/* Minimal Search Input */}
@@ -37,7 +37,7 @@ export function SearchHeader({
           type="search"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Search people, places, hashtags, or GRWM..."
+          placeholder="Search people, places, or topics..."
           aria-label="Search Project X"
           className="min-h-[46px] w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] pl-11 pr-10 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--accent-primary)]/60"
         />

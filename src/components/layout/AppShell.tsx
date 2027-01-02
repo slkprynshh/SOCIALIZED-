@@ -29,6 +29,7 @@ export function AppShell() {
   const location = useLocation();
   const isHomeRoute = location.pathname === '/';
   const isMotionRoute = location.pathname.startsWith('/motion');
+  const isSpacesRoute = location.pathname.startsWith('/spaces');
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -192,7 +193,15 @@ export function AppShell() {
                 : 'px-4 pb-24 pt-4 sm:px-6 md:pb-12 md:pt-6 lg:px-8'
           }`}
         >
-          <div className={isMotionRoute ? 'mx-auto w-full max-w-[460px]' : 'mx-auto w-full max-w-[680px]'}>
+          <div
+            className={
+              isMotionRoute
+                ? 'mx-auto w-full max-w-[460px]'
+                : isSpacesRoute
+                  ? 'mx-auto w-full max-w-[1000px]'
+                  : 'mx-auto w-full max-w-[680px]'
+            }
+          >
             <Outlet />
           </div>
         </main>
