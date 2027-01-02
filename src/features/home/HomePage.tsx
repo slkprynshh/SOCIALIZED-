@@ -260,7 +260,23 @@ export function HomePage() {
                 Load older posts
               </Button>
             ) : (
-              <p className="text-xs text-[var(--text-muted)]">You are caught up.</p>
+              <div className="mx-auto max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-4 text-center">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  You&apos;re all caught up
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  Showing {feedMode === 'following' ? 'chronological posts from accounts you follow' : `recent ${activePillarLabel} posts`}.
+                </p>
+                <div className="mt-3 flex justify-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                  >
+                    Back to top
+                  </Button>
+                </div>
+              </div>
             )}
           </div>
         </div>

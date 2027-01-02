@@ -19,6 +19,12 @@ const MotionPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('@/features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
+const SpacesPage = lazy(() =>
+  import('@/features/spaces/SpacesPage').then((m) => ({ default: m.SpacesPage })),
+);
+const ConnectPage = lazy(() =>
+  import('@/features/connect/ConnectPage').then((m) => ({ default: m.ConnectPage })),
+);
 const NotificationsPage = lazy(() =>
   import('@/features/notifications/NotificationsPage').then((m) => ({
     default: m.NotificationsPage,
@@ -99,9 +105,13 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/discover" element={<ExplorePage />} />
+          <Route path="/spaces" element={<SpacesPage />} />
+          <Route path="/connect" element={<ConnectPage />} />
           <Route path="/create" element={<CreatePage />} />
           <Route path="/motion" element={<MotionPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/me" element={<ProfilePage />} />
           <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />

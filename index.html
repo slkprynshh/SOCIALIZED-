@@ -19,6 +19,20 @@
       fetchpriority="high"
     />
     <title>styliq. — People, Places &amp; Life</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('project-x-store');
+          var theme = raw ? JSON.parse(raw).state && JSON.parse(raw).state.theme : 'system';
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

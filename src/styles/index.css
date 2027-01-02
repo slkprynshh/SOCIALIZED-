@@ -36,8 +36,7 @@
 }
 
 .ambient-header-bg {
-  background-image: var(--ambient-warm-glow);
-  background-repeat: no-repeat;
+  background-image: none;
 }
 
 .glass-surface {
