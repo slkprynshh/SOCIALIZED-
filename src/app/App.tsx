@@ -104,13 +104,13 @@ export function AppRoutes() {
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
-          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/explore" element={<Navigate to="/discover" replace />} />
           <Route path="/discover" element={<ExplorePage />} />
           <Route path="/spaces" element={<SpacesPage />} />
           <Route path="/connect" element={<ConnectPage />} />
           <Route path="/create" element={<CreatePage />} />
           <Route path="/motion" element={<MotionPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile" element={<Navigate to="/me" replace />} />
           <Route path="/me" element={<ProfilePage />} />
           <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />

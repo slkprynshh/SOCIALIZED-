@@ -35,10 +35,6 @@
   font-family: var(--font-editorial);
 }
 
-.ambient-header-bg {
-  background-image: none;
-}
-
 .glass-surface {
   background-color: var(--bg-glass-fallback);
 }
