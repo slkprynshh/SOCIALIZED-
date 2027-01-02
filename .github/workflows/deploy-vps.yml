@@ -1,0 +1,27 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy latest main to VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          port: 22
+          script: |
+            set -e
+            cd /opt/styliq
+            git pull origin main
+            npm ci
+            npm run build:vps
+            su - styliq -c "pm2 restart styliq-api --update-env || pm2 resurrect"
+            systemctl reload nginx
+            curl -sf http://127.0.0.1:4000/api/v1/ready
